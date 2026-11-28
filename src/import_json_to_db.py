@@ -30,9 +30,9 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from app.config import Config
 from app.database.views_db.services import (
+    DatabaseService,
     LanguageCountService,
     StatisticService,
-    DatabaseService,
     TitleService,
     ViewService,
 )
