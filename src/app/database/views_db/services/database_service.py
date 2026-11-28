@@ -9,11 +9,10 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
-from sqlalchemy import event, text
+from sqlalchemy import event
 from sqlalchemy.orm import Session, sessionmaker
 
 from ..db import BaseModel, init_db
-from ..models import LanguageCount, Statistic, Title, View
 
 logger = logging.getLogger(__name__)
 
@@ -125,7 +124,7 @@ class DatabaseService:
         logger.debug("Database tables created")
 
     @contextmanager
-    def get_session(self) -> Generator[Session, None, None]:
+    def get_session(self) -> Generator[Session]:
         """
         Provide a transactional session context manager.
 

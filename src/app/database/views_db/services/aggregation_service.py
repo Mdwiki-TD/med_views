@@ -53,9 +53,8 @@ class AggregationService:
         """
         with self.db_service.get_session() as session:
             # Compute total views
-            stmt = (
-                select(func.sum(View.views).label("total_views"))
-                .where(View.lang == lang, View.year == year, View.agent_type == agent_type)
+            stmt = select(func.sum(View.views).label("total_views")).where(
+                View.lang == lang, View.year == year, View.agent_type == agent_type
             )
             result = session.execute(stmt).one()
 

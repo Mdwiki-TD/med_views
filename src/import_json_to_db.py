@@ -87,7 +87,7 @@ class JsonImporter:
                 count = self.title_service.insert_titles(lang, titles)
                 logger.debug(f"Imported {count} titles for {lang}")
 
-            except (json.JSONDecodeError, IOError) as e:
+            except (OSError, json.JSONDecodeError) as e:
                 logger.error(f"Error importing {json_file}: {e}")
                 continue
 
@@ -156,7 +156,7 @@ class JsonImporter:
                     )
                     logger.debug(f"Imported {count} views for {lang}/{year}")
 
-                except (json.JSONDecodeError, IOError) as e:
+                except (OSError, json.JSONDecodeError) as e:
                     logger.error(f"Error importing {json_file}: {e}")
                     continue
 
@@ -197,9 +197,7 @@ class JsonImporter:
                 db_count = self.title_service.get_title_count_for_language(lang)
 
                 if file_count != db_count:
-                    logger.warning(
-                        f"Title count mismatch for {lang}: file={file_count}, db={db_count}"
-                    )
+                    logger.warning(f"Title count mismatch for {lang}: file={file_count}, db={db_count}")
                 else:
                     logger.debug(f"Title count verified for {lang}: {db_count}")
 
