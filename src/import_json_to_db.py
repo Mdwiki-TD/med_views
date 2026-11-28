@@ -23,6 +23,8 @@ from pathlib import Path
 
 from tqdm import tqdm
 
+from app.database.views_db.services.view_service import AgentType
+
 # Add src to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
@@ -93,7 +95,7 @@ class JsonImporter:
 
         logger.info("Title import completed")
 
-    def import_views_by_year(self, agent_type: str = "all_agents") -> None:
+    def import_views_by_year(self, agent_type: AgentType = "all_agents") -> None:
         """
         Import views from the appropriate directory based on agent_type.
 

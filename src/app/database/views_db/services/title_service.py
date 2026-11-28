@@ -64,9 +64,10 @@ class TitleService:
                 stmt = stmt.on_conflict_do_nothing(index_elements=["lang", "title"])
 
                 result = session.execute(stmt)
-                inserted_count += result.rowcount
+                rowcount = result.rowcount  # pyright: ignore[reportAttributeAccessIssue]
+                inserted_count += rowcount
 
-                logger.debug("Inserted %d titles for %s", result.rowcount, lang)
+                logger.debug("Inserted %d titles for %s", rowcount, lang)
 
         logger.info("Inserted %d titles for %s", inserted_count, lang)
         return inserted_count
@@ -125,7 +126,7 @@ class TitleService:
         with self.db_service.get_session() as session:
             stmt = delete(Title).where(Title.lang == lang)
             result = session.execute(stmt)
-            deleted_count = result.rowcount
+            deleted_count = result.rowcount  # pyright: ignore[reportAttributeAccessIssue]
             logger.info("Deleted %d titles for %s", deleted_count, lang)
             return deleted_count
 

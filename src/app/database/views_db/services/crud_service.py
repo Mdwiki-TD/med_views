@@ -12,7 +12,7 @@ from sqlalchemy import Select, func, inspect, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..exceptions import RecordNotFoundError
+from ...exceptions import RecordNotFoundError
 
 logger = logging.getLogger(__name__)
 

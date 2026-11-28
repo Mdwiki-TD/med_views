@@ -89,9 +89,10 @@ class ViewService:
                 )
 
                 result = session.execute(stmt)
-                inserted_count += result.rowcount
+                rowcount = result.rowcount  # pyright: ignore[reportAttributeAccessIssue]
+                inserted_count += rowcount
 
-                logger.debug("Inserted %d views for %s/%s", result.rowcount, lang, year)
+                logger.debug("Inserted %d views for %s/%s", rowcount, lang, year)
 
         logger.info("Inserted %d views for %s/%s (%s)", inserted_count, lang, year, agent_type)
         return inserted_count
@@ -197,7 +198,7 @@ class ViewService:
                 View.agent_type == agent_type,
             )
             result = session.execute(stmt)
-            deleted_count = result.rowcount
+            deleted_count = result.rowcount  # pyright: ignore[reportAttributeAccessIssue]
             logger.info("Deleted %d views for %s/%s (%s)", deleted_count, lang, year, agent_type)
             return deleted_count
 
