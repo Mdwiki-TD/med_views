@@ -17,16 +17,38 @@ src/
 │   │   │   ├── maps.py
 │   │   │   └── replica_db.py
 │   │   │
-│   │   └── __init__.py
+│   │   ├── views_db/
+│   │   │   │
+│   │   │   ├── models/
+│   │   │   │   ├── __init__.py
+│   │   │   │   ├── base.py
+│   │   │   │   ├── language_count.py
+│   │   │   │   ├── statistic.py
+│   │   │   │   ├── title.py
+│   │   │   │   └── view.py
+│   │   │   │
+│   │   │   ├── services/
+│   │   │   │   │
+│   │   │   │   ├── crud_service/
+│   │   │   │   │   ├── __init__.py
+│   │   │   │   │   ├── helper.py
+│   │   │   │   │   ├── service.py
+│   │   │   │   │   └── upsert.py
+│   │   │   │   │
+│   │   │   │   ├── __init__.py
+│   │   │   │   ├── database_service.py
+│   │   │   │   ├── language_count_service.py
+│   │   │   │   ├── statistic_service.py
+│   │   │   │   ├── title_service.py
+│   │   │   │   └── view_service.py
+│   │   │   │
+│   │   │   └── __init__.py
+│   │   │
+│   │   ├── __init__.py
+│   │   └── exceptions.py
 │   │
 │   ├── io/
 │   │   └── dump_utils.py
-│   │
-│   ├── all_years/
-│   │   ├── __init__.py
-│   │   ├── run.py
-│   │   ├── stats.py
-│   │   └── views.py
 │   │
 │   ├── services/
 │   │   ├── __init__.py
@@ -49,7 +71,9 @@ src/
 │   └── titles_utils.py
 │
 ├── __init__.py
-├── after.py
+├── after1.py
+├── after2.py
+├── import_json_to_db.py
 ├── save_reports.py
 ├── start_titles.py
 └── start_views.py

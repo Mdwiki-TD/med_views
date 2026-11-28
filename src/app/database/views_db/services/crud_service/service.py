@@ -14,8 +14,8 @@ from sqlalchemy.orm import Session
 
 from ....exceptions import RecordNotFoundError
 from ...models.base import BaseModel
-from .crud_upsert import CRUDUpsertService
-from .crud_helper import CRUDServiceHelper
+from .upsert import CRUDUpsertService
+from .helper import CRUDServiceHelper
 
 logger = logging.getLogger(__name__)
 

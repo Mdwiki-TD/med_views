@@ -2,7 +2,7 @@
 Services for database operations.
 """
 
-from .crud import CRUDService
+from .service import CRUDService
 
 __all__ = [
     "CRUDService",
