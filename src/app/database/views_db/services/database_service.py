@@ -58,11 +58,6 @@ class DatabaseService:
         self._engine: Engine | None = None
         self._session_factory: sessionmaker[Session] | None = None
 
-    @contextmanager
-    def use[S](self, service_cls: type[S]) -> Generator[S]:
-        with self.get_session() as session:
-            yield service_cls(session)
-
     # ------------------------------------------------------------------
     # Singleton handling
     # ------------------------------------------------------------------
@@ -159,6 +154,18 @@ class DatabaseService:
             raise
         finally:
             session.close()
+
+    @contextmanager
+    def use[S](self, service_cls: type[S]) -> Generator[S]:
+        """
+        Yield ``service_cls`` bound to a transactional session.
+
+        Usage:
+            with db_service.use(TitleService) as titles:
+                titles.insert_titles("en", data)
+        """
+        with self.get_session() as session:
+            yield service_cls(session)  # pyright: ignore[reportCallIssue]
 
 
 __all__ = [
