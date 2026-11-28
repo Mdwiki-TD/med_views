@@ -1,5 +1,7 @@
 """
 Aggregation service for computing and caching derived data (corrected).
+
+Uses CRUDService for dialect-agnostic bulk upsert of cached data.
 """
 
 from __future__ import annotations
@@ -10,11 +12,23 @@ from typing import Any
 from sqlalchemy import func, select
 
 from ..models import LanguageCount, Statistic, View
+from .crud_service import CRUDService
 from .database_service import DatabaseService
-from .upsert import upsert_do_update  # dialect-agnostic upsert
 from .view_service import AgentType
 
 logger = logging.getLogger(__name__)
+
+
+class StatisticCRUD(CRUDService[Statistic]):
+    """CRUD operations bound to the Statistic model."""
+
+    model = Statistic
+
+
+class LanguageCountCRUD(CRUDService[LanguageCount]):
+    """CRUD operations bound to the LanguageCount model."""
+
+    model = LanguageCount
 
 
 class AggregationService:
@@ -23,7 +37,10 @@ class AggregationService:
 
     Provides methods for computing language counts and statistics,
     and caching them in the database.
+    Delegates to CRUDService for bulk upsert operations.
     """
+
+    model = LanguageCount
 
     def __init__(self, db_service: DatabaseService | None = None) -> None:
         """
@@ -79,15 +96,14 @@ class AggregationService:
             total_views: Total view count.
         """
         with self.db_service.get_session() as session:
+            crud = LanguageCountCRUD(session)
             data = {
                 "lang": lang,
                 "year": year,
                 "agent_type": agent_type,
                 "total_views": total_views,
             }
-            upsert_do_update(
-                session,
-                LanguageCount.__table__,
+            crud.bulk_upsert_do_update(
                 [data],
                 index_elements=["lang", "year", "agent_type"],
                 update_columns=["total_views"],
@@ -173,7 +189,10 @@ class AggregationService:
             hash_count: Number of articles with special characters.
             total_views: Total view count.
         """
+
         with self.db_service.get_session() as session:
+            statistic_crud = StatisticCRUD(session)
+
             data = {
                 "lang": lang,
                 "year": year,
@@ -183,9 +202,7 @@ class AggregationService:
                 "hash_count": hash_count,
                 "total_views": total_views,
             }
-            upsert_do_update(
-                session,
-                Statistic.__table__,
+            statistic_crud.bulk_upsert_do_update(
                 [data],
                 index_elements=["lang", "year"],
                 update_columns=[

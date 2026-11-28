@@ -8,7 +8,9 @@ import logging
 from collections.abc import Iterable, Sequence
 from typing import Any, TypeVar
 
-from sqlalchemy import Select, Table, delete, func, inspect, select, update
+from sqlalchemy import Select, delete, func, inspect, select, update
+from sqlalchemy.dialects import mysql as mysql_dialect
+from sqlalchemy.dialects import sqlite as sqlite_dialect
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -303,64 +305,6 @@ class CRUDService[ModelT]:
     # bulk insert / upsert / delete
     # ------------------------------------------------------------------ #
 
-    def bulk_upsert_do_nothing(
-        self,
-        data: Sequence[dict[str, Any]],
-        index_elements: Sequence[str],
-    ) -> int:
-        """Bulk INSERT … ON CONFLICT DO NOTHING (dialect-agnostic).
-
-        Works on both SQLite and MySQL/MariaDB.
-
-        Args:
-            data: Rows to insert.
-            index_elements: Columns forming the unique key for conflict detection.
-
-        Returns:
-            int: Number of rows actually inserted (rowcount).
-        """
-        if not data:
-            return 0
-        from .upsert import upsert_do_nothing
-
-        return upsert_do_nothing(
-            self.session,
-            self.model.__table__,
-            data,
-            index_elements,
-        )
-
-    def bulk_upsert_do_update(
-        self,
-        data: Sequence[dict[str, Any]],
-        index_elements: Sequence[str],
-        update_columns: Sequence[str],
-    ) -> int:
-        """Bulk INSERT … ON CONFLICT … DO UPDATE (dialect-agnostic).
-
-        Works on both SQLite and MySQL/MariaDB.
-
-        Args:
-            data: Rows to insert.
-            index_elements: Columns forming the unique key for conflict detection.
-            update_columns: Column names to set on conflict (each set to the
-                would-be-inserted value).
-
-        Returns:
-            int: rowcount from the execute call.
-        """
-        if not data:
-            return 0
-        from .upsert import upsert_do_update
-
-        return upsert_do_update(
-            self.session,
-            self.model.__table__,
-            data,
-            index_elements,
-            update_columns,
-        )
-
     def delete_by(self, **filters: Any) -> int:
         """Delete all rows matching the given column=value filters.
 
@@ -436,6 +380,81 @@ class CRUDService[ModelT]:
 
         return len(rows)
 
+    def bulk_upsert_do_nothing(
+        self,
+        data: Sequence[dict[str, Any]],
+        index_elements: Sequence[str],
+    ) -> int:
+        """Bulk INSERT … ON CONFLICT DO NOTHING (dialect-agnostic).
+
+        Works on both SQLite and MySQL/MariaDB.
+
+        Args:
+            data: Rows to insert.
+            index_elements: Columns forming the unique key for conflict detection.
+
+        Returns:
+            int: Number of rows actually inserted (rowcount).
+        """
+        if not data:
+            return 0
+
+        table = self.model.__table__
+
+        if self._is_mysql():
+            stmt = mysql_dialect.insert(table).values(data)
+            # MySQL: INSERT IGNORE silently skips duplicate-key rows.
+            stmt = stmt.prefix_with("IGNORE")
+        else:
+            # SQLite
+            stmt = sqlite_dialect.insert(table).values(data)
+            stmt = stmt.on_conflict_do_nothing(index_elements=list(index_elements))
+
+        result = self.session.execute(stmt)
+        return result.rowcount  # pyright: ignore[reportAttributeAccessIssue]
+
+    def bulk_upsert_do_update(
+        self,
+        data: Sequence[dict[str, Any]],
+        index_elements: Sequence[str],
+        update_columns: Sequence[str],
+    ) -> int:
+        """Bulk INSERT … ON CONFLICT … DO UPDATE (dialect-agnostic).
+
+        Works on both SQLite and MySQL/MariaDB.
+
+        Args:
+            data: Rows to insert.
+            index_elements: Columns forming the unique key for conflict detection.
+            update_columns: Column names to set on conflict (each set to the
+                would-be-inserted value).
+
+        Returns:
+            int: rowcount from the execute call.
+        """
+        if not data:
+            return 0
+
+        table = self.model.__table__
+
+        if self._is_mysql():
+            stmt = mysql_dialect.insert(table).values(data)
+            # MySQL ON DUPLICATE KEY UPDATE: use stmt.inserted.<col> to reference
+            # the value that *would* have been inserted.
+            mysql_set = {col: getattr(stmt.inserted, col) for col in update_columns}
+            stmt = stmt.on_duplicate_key_update(**mysql_set)
+        else:
+            # SQLite: use stmt.excluded.<col> for the would-be-inserted value.
+            stmt = sqlite_dialect.insert(table).values(data)
+            sqlite_set = {col: getattr(stmt.excluded, col) for col in update_columns}
+            stmt = stmt.on_conflict_do_update(
+                index_elements=list(index_elements),
+                set_=sqlite_set,
+            )
+
+        result = self.session.execute(stmt)
+        return result.rowcount  # pyright: ignore[reportAttributeAccessIssue]
+
     # ------------------------------------------------------------------ #
     # or 404
     # ------------------------------------------------------------------ #
@@ -491,7 +510,11 @@ class CRUDService[ModelT]:
         return self.session.get_bind().dialect.name
 
     def _is_sqlite(self) -> bool:
-        return self.session.get_bind().dialect.name == "sqlite"
+        return self.dialect_name == "sqlite"
+
+    def _is_mysql(self) -> bool:
+        """Return True if the session is bound to a MySQL or MariaDB engine."""
+        return self.dialect_name in ("mysql", "mariadb")
 
     def _year_sql(self, column: str) -> str:
         """

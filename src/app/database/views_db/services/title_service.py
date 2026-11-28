@@ -1,18 +1,26 @@
 """
 Title service for CRUD operations on article titles (revised).
+
+Uses CRUDService for read/delete operations and dialect-agnostic bulk upsert.
 """
 
 from __future__ import annotations
 
 import logging
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 
 from ..models import Title
+from .crud_service import CRUDService
 from .database_service import DatabaseService
-from .upsert import upsert_do_nothing
 
 logger = logging.getLogger(__name__)
+
+
+class TitleCRUD(CRUDService[Title]):
+    """CRUD operations bound to the Title model."""
+
+    model = Title
 
 
 class TitleService:
@@ -20,8 +28,10 @@ class TitleService:
     Service for CRUD operations on article titles.
 
     Provides methods for inserting, querying, and managing article titles
-    in the database.
+    in the database. Delegates to TitleCRUD (a CRUDService[Title]) for standard operations.
     """
+
+    model = Title
 
     def __init__(self, db_service: DatabaseService | None = None) -> None:
         """
@@ -36,7 +46,7 @@ class TitleService:
         """
         Insert titles for a language in bulk.
 
-        Uses SQLite-specific upsert to handle duplicates.
+        Uses dialect-agnostic upsert (works on SQLite and MySQL/MariaDB).
 
         Parameters:
             lang: Language code.
@@ -52,6 +62,7 @@ class TitleService:
         inserted_count = 0
 
         with self.db_service.get_session() as session:
+            crud = TitleCRUD(session)
             # Process in chunks to avoid memory issues
             for i in range(0, len(titles), chunk_size):
                 chunk = titles[i : i + chunk_size]
@@ -59,13 +70,8 @@ class TitleService:
                 # Normalize titles (replace underscores with spaces)
                 data = [{"lang": lang, "title": title.replace("_", " ")} for title in chunk]
 
-                # Dialect-agnostic upsert (SQLite + MySQL)
-                rowcount = upsert_do_nothing(
-                    session,
-                    Title.__table__,
-                    data,
-                    index_elements=["lang", "title"],
-                )
+                # Dialect-agnostic bulk upsert (SQLite + MySQL)
+                rowcount = crud.bulk_upsert_do_nothing(data, index_elements=["lang", "title"])
                 inserted_count += rowcount
 
                 logger.debug("Inserted %d titles for %s", rowcount, lang)
@@ -99,8 +105,7 @@ class TitleService:
             int: Number of titles.
         """
         with self.db_service.get_session() as session:
-            stmt = select(func.count(Title.title)).where(Title.lang == lang)
-            return session.execute(stmt).scalar_one()
+            return TitleCRUD(session).count(filters={"lang": lang})
 
     def get_all_language_counts(self) -> dict[str, int]:
         """
@@ -125,9 +130,7 @@ class TitleService:
             int: Number of titles deleted.
         """
         with self.db_service.get_session() as session:
-            stmt = delete(Title).where(Title.lang == lang)
-            result = session.execute(stmt)
-            deleted_count = result.rowcount  # pyright: ignore[reportAttributeAccessIssue]
+            deleted_count = TitleCRUD(session).delete_by(lang=lang)
             logger.info("Deleted %d titles for %s", deleted_count, lang)
             return deleted_count
 
@@ -144,11 +147,10 @@ class TitleService:
         """
         normalized_title = title.replace("_", " ")
         with self.db_service.get_session() as session:
-            stmt = select(Title).where(Title.lang == lang, Title.title == normalized_title)
-            result = session.execute(stmt).scalar_one_or_none()
-            return result is not None
+            return TitleCRUD(session).exists(lang=lang, title=normalized_title)
 
 
 __all__ = [
+    "TitleCRUD",
     "TitleService",
 ]
