@@ -1,6 +1,7 @@
 """
 View service for CRUD operations on article views (corrected).
-Uses CRUDService for read/delete operations and dialect-agnostic bulk upsert.
+
+Inherits CRUDService[View] directly and works on the session it is given.
 """
 
 from __future__ import annotations
@@ -9,41 +10,31 @@ import logging
 from typing import Literal
 
 from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from ..models import View
 from .crud_service import CRUDService
-from .database_service import DatabaseService
 
 logger = logging.getLogger(__name__)
 
 AgentType = Literal["all_agents", "users_agents"]
 
 
-class ViewCRUD(CRUDService[View]):
-    """CRUD operations bound to the View model."""
-
-    model = View
-
-
-class ViewService:
+class ViewService(CRUDService[View]):
     """
     Service for CRUD operations on article views.
 
     Provides methods for inserting, querying, and managing view counts
     for both agent types using a single View table.
-    Delegates to ViewCRUD for standard operations.
+
+    Bound to a single session: ``ViewService(session)``. The caller owns the
+    transaction (e.g. ``with db_service.use(ViewService) as views: ...``).
     """
 
     model = View
 
-    def __init__(self, db_service: DatabaseService | None = None) -> None:
-        """
-        Initialize the view service.
-
-        Parameters:
-            db_service: Database service instance. If None, uses singleton.
-        """
-        self.db_service = db_service or DatabaseService.get_instance()
+    def __init__(self, session: Session) -> None:
+        super().__init__(session)
 
     def insert_views(
         self,
@@ -66,43 +57,43 @@ class ViewService:
             chunk_size: Number of records to insert per chunk.
 
         Returns:
-            int: Number of views inserted/updated.
+            int: Driver-reported affected rows (on MySQL an updated row counts as 2).
         """
         if not views_data:
             return 0
 
         inserted_count = 0
 
-        with self.db_service.get_session() as session:
-            crud = ViewCRUD(session)
-            # Process in chunks
-            items = list(views_data.items())
-            for i in range(0, len(items), chunk_size):
-                chunk = items[i : i + chunk_size]
+        # Process in chunks
+        items = list(views_data.items())
+        for i in range(0, len(items), chunk_size):
+            chunk = items[i : i + chunk_size]
 
-                # Prepare data for bulk insert (normalize titles)
-                data = [
-                    {
-                        "lang": lang,
-                        "title": title.replace("_", " "),
-                        "year": year,
-                        "agent_type": agent_type,
-                        "views": views,
-                    }
-                    for title, views in chunk
-                ]
+            # Prepare data for bulk insert (normalize titles)
+            data = [
+                {
+                    "lang": lang,
+                    "title": title.replace("_", " "),
+                    "year": year,
+                    "agent_type": agent_type,
+                    "views": views,
+                }
+                for title, views in chunk
+            ]
 
-                # Dialect-agnostic bulk upsert (SQLite + MySQL)
-                rowcount = crud.bulk_upsert_do_update(
-                    data,
-                    index_elements=["lang", "title", "year", "agent_type"],
-                    update_columns=["views"],
-                )
-                inserted_count += rowcount
+            # Dialect-agnostic bulk upsert (SQLite + MySQL)
+            rowcount = self.bulk_upsert_do_update(
+                data,
+                index_elements=["lang", "title", "year", "agent_type"],
+                update_columns=["views"],
+            )
+            inserted_count += rowcount
 
-                logger.debug("Inserted %d views for %s/%s", rowcount, lang, year)
+            logger.debug("Inserted %d views for %s/%s", rowcount, lang, year)
 
-        logger.info("Inserted %d views for %s/%s (%s)", inserted_count, lang, year, agent_type)
+        logger.info(
+            "Inserted %d views for %s/%s (%s)", inserted_count, lang, year, agent_type
+        )
         return inserted_count
 
     def get_views_for_language_year(
@@ -122,12 +113,10 @@ class ViewService:
         Returns:
             dict[str, int]: Mapping of title to view count.
         """
-        with self.db_service.get_session() as session:
-            stmt = select(View.title, View.views).where(
-                View.lang == lang, View.year == year, View.agent_type == agent_type
-            )
-            results = session.execute(stmt).all()
-            return dict(results)
+        stmt = select(View.title, View.views).where(
+            View.lang == lang, View.year == year, View.agent_type == agent_type
+        )
+        return dict(self.session.execute(stmt).all())
 
     def get_total_views_for_language_year(
         self,
@@ -146,12 +135,11 @@ class ViewService:
         Returns:
             int: Total view count.
         """
-        with self.db_service.get_session() as session:
-            stmt = select(func.sum(View.views)).where(
-                View.lang == lang, View.year == year, View.agent_type == agent_type
-            )
-            result = session.execute(stmt).scalar_one_or_none()
-            return result or 0
+        stmt = select(func.sum(View.views)).where(
+            View.lang == lang, View.year == year, View.agent_type == agent_type
+        )
+        result = self.session.execute(stmt).scalar_one_or_none()
+        return result or 0
 
     def get_title_count_for_language_year(
         self,
@@ -172,15 +160,13 @@ class ViewService:
         Returns:
             int: Number of titles.
         """
-        with self.db_service.get_session() as session:
-            stmt = select(func.count(View.title)).where(
-                View.lang == lang,
-                View.year == year,
-                View.agent_type == agent_type,
-                View.views > min_views,
-            )
-            result = session.execute(stmt).scalar_one()
-            return result
+        stmt = select(func.count(View.title)).where(
+            View.lang == lang,
+            View.year == year,
+            View.agent_type == agent_type,
+            View.views > min_views,
+        )
+        return self.session.execute(stmt).scalar_one()
 
     def delete_views_for_language_year(
         self,
@@ -199,11 +185,11 @@ class ViewService:
         Returns:
             int: Number of records deleted.
         """
-        with self.db_service.get_session() as session:
-            crud = ViewCRUD(session)
-            deleted_count = crud.delete_by(lang=lang, year=year, agent_type=agent_type)
-            logger.info("Deleted %d views for %s/%s (%s)", deleted_count, lang, year, agent_type)
-            return deleted_count
+        deleted_count = self.delete_by(lang=lang, year=year, agent_type=agent_type)
+        logger.info(
+            "Deleted %d views for %s/%s (%s)", deleted_count, lang, year, agent_type
+        )
+        return deleted_count
 
 
 __all__ = [
