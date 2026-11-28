@@ -10,6 +10,13 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).parents[3] / ".env")
 
 
+def resolve_path(_path: str) -> Path:
+    """Expand environment variables and user home directory in paths."""
+    _path = os.path.expandvars(str(_path))
+    path = Path(_path).expanduser()
+    return path
+
+
 def _safe_int(value: str | None, default: int) -> int:
     """Safely convert string to int, returning default on failure."""
     if not value:
@@ -90,8 +97,7 @@ class ViewsDataPaths:
     def load(cls) -> ViewsDataPaths:
         """Initialize paths and create directories after dataclass init."""
         _views_data_path = os.getenv("MED_VIEWS_PATH", "")
-        # TODO: Expand the home directory in MED_VIEWS_PATH.
-        views_data_path = Path(_views_data_path) if _views_data_path else Path.home() / "data/views"
+        views_data_path = resolve_path(_views_data_path) if _views_data_path else Path.home() / "data/views"
 
         # --------------------------
         # update_med_views paths

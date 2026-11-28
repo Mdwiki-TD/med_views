@@ -35,7 +35,6 @@ class WikiReplicaDB(WikiReplicaBaseDB):
             if not safe_load:
                 raise ValueError(f"Unknown wiki: {wiki_identifier}")
 
-            # TODO: Do not return an uninitialized database client.
             return
 
         dbname = info["dbname"]
@@ -46,7 +45,6 @@ class WikiReplicaDB(WikiReplicaBaseDB):
 
         config = Config.get_instance()
 
-        # TODO: Pass the configured database host and port to both connection paths.
         super().__init__(
             dbname=f"{dbname}_p",
             host=host,
