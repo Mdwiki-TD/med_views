@@ -11,10 +11,11 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 import pytest
-from sqlalchemy import Integer, String, create_engine
+from sqlalchemy import Integer, String, create_engine, select
 from sqlalchemy.dialects import mysql, sqlite
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+from sqlalchemy.orm import Mapped, Session, mapped_column
 
+from src.app.database.views_db.models import BaseModel, Statistic, Title, View
 from src.app.database.views_db.services.crud_service import CRUDService
 
 # ---------------------------------------------------------------------------
@@ -22,11 +23,18 @@ from src.app.database.views_db.services.crud_service import CRUDService
 # ---------------------------------------------------------------------------
 
 
-class Base(DeclarativeBase):
-    pass
+def load_crud(session, _model: type):
+
+    class TestCRUD(CRUDService[_model]):
+        model = _model
+
+        def __init__(self, session: Session) -> None:
+            super().__init__(session)
+
+    return TestCRUD(session)
 
 
-class UpsertRow(Base):
+class UpsertRow(BaseModel):
     __tablename__ = "test_upsert"
 
     lang: Mapped[str] = mapped_column(String(20), primary_key=True)
@@ -88,16 +96,25 @@ class TestDialectDetection:
 # ---------------------------------------------------------------------------
 
 
-class TestBulkUpsertDoNothing:
+class TestBulkUpsertDoNothingExtended:
     def test_empty_data_is_noop(self):
         session = _mock_session("mysql")
-        assert UpsertService(session).bulk_upsert_do_nothing([], KEYS) == 0
+        assert (
+            UpsertService(session).bulk_upsert_do_nothing(
+                items=[],
+                index_elements=KEYS,
+            )
+            == 0
+        )
         session.execute.assert_not_called()
 
     def test_sqlite_sql(self):
         session = _mock_session("sqlite")
 
-        rowcount = UpsertService(session).bulk_upsert_do_nothing(DATA, KEYS)
+        rowcount = UpsertService(session).bulk_upsert_do_nothing(
+            items=DATA,
+            index_elements=KEYS,
+        )
 
         assert rowcount == 2
         sql = _executed_sql(session, sqlite.dialect())
@@ -107,7 +124,10 @@ class TestBulkUpsertDoNothing:
     def test_mysql_sql(self, name):
         session = _mock_session(name)
 
-        rowcount = UpsertService(session).bulk_upsert_do_nothing(DATA, KEYS)
+        rowcount = UpsertService(session).bulk_upsert_do_nothing(
+            items=DATA,
+            index_elements=KEYS,
+        )
 
         assert rowcount == 2
         sql = _executed_sql(session, mysql.dialect())
@@ -119,16 +139,27 @@ class TestBulkUpsertDoNothing:
 # ---------------------------------------------------------------------------
 
 
-class TestBulkUpsertDoUpdate:
+class TestBulkUpsertDoUpdateExtended:
     def test_empty_data_is_noop(self):
         session = _mock_session("sqlite")
-        assert UpsertService(session).bulk_upsert_do_update([], KEYS, ["views"]) == 0
+
+        rowcount = UpsertService(session).bulk_upsert_do_update(
+            items=[],
+            index_elements=KEYS,
+            update_columns=["views"],
+        )
+
+        assert rowcount == 0
         session.execute.assert_not_called()
 
     def test_sqlite_sql(self):
         session = _mock_session("sqlite")
 
-        rowcount = UpsertService(session).bulk_upsert_do_update(DATA, KEYS, ["views"])
+        rowcount = UpsertService(session).bulk_upsert_do_update(
+            items=DATA,
+            index_elements=KEYS,
+            update_columns=["views"],
+        )
 
         assert rowcount == 2
         sql = _executed_sql(session, sqlite.dialect())
@@ -138,7 +169,11 @@ class TestBulkUpsertDoUpdate:
     def test_mysql_sql(self, name):
         session = _mock_session(name)
 
-        rowcount = UpsertService(session).bulk_upsert_do_update(DATA, KEYS, ["views"])
+        rowcount = UpsertService(session).bulk_upsert_do_update(
+            items=DATA,
+            index_elements=KEYS,
+            update_columns=["views"],
+        )
 
         assert rowcount == 2
         sql = _executed_sql(session, mysql.dialect())
@@ -149,7 +184,11 @@ class TestBulkUpsertDoUpdate:
         session = _mock_session("mysql")
         data = [{"lang": "en", "title": "Foo", "views": 10}]
 
-        UpsertService(session).bulk_upsert_do_update(data, KEYS, ["views", "title"])
+        UpsertService(session).bulk_upsert_do_update(
+            items=data,
+            index_elements=KEYS,
+            update_columns=["views", "title"],
+        )
 
         update_clause = _executed_sql(session, mysql.dialect()).split("ON DUPLICATE KEY UPDATE")[1]
         assert "views" in update_clause
@@ -165,24 +204,33 @@ class TestBulkUpsertIntegrationSQLite:
     @pytest.fixture
     def service(self):
         engine = create_engine("sqlite:///:memory:")
-        Base.metadata.create_all(engine)
+        BaseModel.metadata.create_all(engine)
         session = Session(engine)
         yield UpsertService(session)
         session.close()
         engine.dispose()
 
     def test_do_nothing_insert(self, service):
-        rowcount = service.bulk_upsert_do_nothing([{"lang": "en", "title": "Test", "views": 100}], KEYS)
+        rowcount = service.bulk_upsert_do_nothing(
+            items=[{"lang": "en", "title": "Test", "views": 100}],
+            index_elements=KEYS,
+        )
         service.commit_or_rollback()
 
         assert rowcount == 1
         assert service.count() == 1
 
     def test_do_nothing_duplicate_keeps_original(self, service):
-        service.bulk_upsert_do_nothing([{"lang": "en", "title": "Test", "views": 100}], KEYS)
+        service.bulk_upsert_do_nothing(
+            items=[{"lang": "en", "title": "Test", "views": 100}],
+            index_elements=KEYS,
+        )
         service.commit_or_rollback()
 
-        rowcount = service.bulk_upsert_do_nothing([{"lang": "en", "title": "Test", "views": 999}], KEYS)
+        rowcount = service.bulk_upsert_do_nothing(
+            items=[{"lang": "en", "title": "Test", "views": 999}],
+            index_elements=KEYS,
+        )
         service.commit_or_rollback()
         service.expire_all()
 
@@ -190,19 +238,181 @@ class TestBulkUpsertIntegrationSQLite:
         assert service.get_by(lang="en", title="Test").views == 100
 
     def test_do_update_insert(self, service):
-        rowcount = service.bulk_upsert_do_update([{"lang": "en", "title": "Test", "views": 100}], KEYS, ["views"])
+        rowcount = service.bulk_upsert_do_update(
+            items=[{"lang": "en", "title": "Test", "views": 100}],
+            index_elements=KEYS,
+            update_columns=["views"],
+        )
         service.commit_or_rollback()
 
         assert rowcount == 1
         assert service.count() == 1
 
     def test_do_update_conflict_updates_value(self, service):
-        service.bulk_upsert_do_update([{"lang": "en", "title": "Test", "views": 100}], KEYS, ["views"])
+        service.bulk_upsert_do_update(
+            items=[{"lang": "en", "title": "Test", "views": 100}],
+            index_elements=KEYS,
+            update_columns=["views"],
+        )
         service.commit_or_rollback()
 
-        service.bulk_upsert_do_update([{"lang": "en", "title": "Test", "views": 200}], KEYS, ["views"])
+        service.bulk_upsert_do_update(
+            items=[{"lang": "en", "title": "Test", "views": 200}],
+            index_elements=KEYS,
+            update_columns=["views"],
+        )
         service.commit_or_rollback()
         service.expire_all()
 
         assert service.count() == 1
         assert service.get_by(lang="en", title="Test").views == 200
+
+
+# ---------------------------------------------------------------------------
+# bulk_upsert_do_nothing
+# ---------------------------------------------------------------------------
+
+
+class TestBulkUpsertDoNothing:
+    def test_insert(self, session):
+        crud = load_crud(session, _model=Title)
+        data = [
+            {"lang": "en", "title": "A"},
+            {"lang": "en", "title": "B"},
+        ]
+        rowcount = crud.bulk_upsert_do_nothing(
+            items=data,
+            index_elements=["lang", "title"],
+        )
+        session.commit()
+        assert rowcount == 2
+        assert crud.count() == 2
+
+    def test_duplicate_ignored(self, session):
+        crud = load_crud(session, _model=Title)
+        data = [{"lang": "en", "title": "A"}]
+        crud.bulk_upsert_do_nothing(
+            items=data,
+            index_elements=["lang", "title"],
+        )
+        session.commit()
+        # Second insert of same data should be a no-op
+        rowcount = crud.bulk_upsert_do_nothing(
+            items=data,
+            index_elements=["lang", "title"],
+        )
+        session.commit()
+        assert rowcount == 0
+        assert crud.count() == 1
+
+    def test_empty_data(self, session):
+        crud = load_crud(session, _model=Title)
+        rowcount = crud.bulk_upsert_do_nothing(
+            items=[],
+            index_elements=["lang", "title"],
+        )
+        assert rowcount == 0
+
+
+# ---------------------------------------------------------------------------
+# bulk_upsert_do_update
+# ---------------------------------------------------------------------------
+
+
+class TestBulkUpsertDoUpdate:
+    def test_insert(self, session):
+        crud = load_crud(session, _model=View)
+        data = [
+            {"lang": "en", "title": "A", "year": 2024, "agent_type": "all_agents", "views": 100},
+            {"lang": "en", "title": "B", "year": 2024, "agent_type": "all_agents", "views": 200},
+        ]
+        rowcount = crud.bulk_upsert_do_update(
+            data,
+            index_elements=["lang", "title", "year", "agent_type"],
+            update_columns=["views"],
+        )
+        session.commit()
+        assert rowcount == 2
+
+    def test_conflict_updates(self, session):
+        crud = load_crud(session, _model=View)
+        data1 = [{"lang": "en", "title": "A", "year": 2024, "agent_type": "all_agents", "views": 100}]
+        crud.bulk_upsert_do_update(
+            data1,
+            index_elements=["lang", "title", "year", "agent_type"],
+            update_columns=["views"],
+        )
+        session.commit()
+
+        # Upsert with new views value
+        data2 = [{"lang": "en", "title": "A", "year": 2024, "agent_type": "all_agents", "views": 999}]
+        crud.bulk_upsert_do_update(
+            data2,
+            index_elements=["lang", "title", "year", "agent_type"],
+            update_columns=["views"],
+        )
+        session.commit()
+
+        # Verify updated
+        result = session.execute(
+            select(View.views).where(
+                View.lang == "en",
+                View.title == "A",
+                View.year == 2024,
+            )
+        ).scalar_one()
+        assert result == 999
+
+    def test_multiple_update_columns(self, session):
+
+        crud = load_crud(session, _model=Statistic)
+
+        data1 = [
+            {
+                "lang": "en",
+                "year": 2024,
+                "articles": 10,
+                "empty_views": 2,
+                "not_empty_views": 8,
+                "hash_count": 1,
+                "total_views": 100,
+            }
+        ]
+        crud.bulk_upsert_do_update(
+            data1,
+            index_elements=["lang", "year"],
+            update_columns=["articles", "empty_views", "not_empty_views", "hash_count", "total_views"],
+        )
+        session.commit()
+
+        # Update with new values
+        data2 = [
+            {
+                "lang": "en",
+                "year": 2024,
+                "articles": 20,
+                "empty_views": 4,
+                "not_empty_views": 16,
+                "hash_count": 2,
+                "total_views": 200,
+            }
+        ]
+        crud.bulk_upsert_do_update(
+            data2,
+            index_elements=["lang", "year"],
+            update_columns=["articles", "empty_views", "not_empty_views", "hash_count", "total_views"],
+        )
+        session.commit()
+
+        stat = session.execute(select(Statistic).where(Statistic.lang == "en", Statistic.year == 2024)).scalar_one()
+        assert stat.articles == 20
+        assert stat.total_views == 200
+
+    def test_empty_data(self, session):
+        crud = load_crud(session, _model=View)
+        rowcount = crud.bulk_upsert_do_update(
+            items=[],
+            index_elements=["lang", "title", "year", "agent_type"],
+            update_columns=["views"],
+        )
+        assert rowcount == 0

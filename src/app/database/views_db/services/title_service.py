@@ -71,7 +71,10 @@ class TitleService:
                 data = [{"lang": lang, "title": title.replace("_", " ")} for title in chunk]
 
                 # Dialect-agnostic bulk upsert (SQLite + MySQL)
-                rowcount = crud.bulk_upsert_do_nothing(data, index_elements=["lang", "title"])
+                rowcount = crud.bulk_upsert_do_nothing(
+                    items=data,
+                    index_elements=["lang", "title"],
+                )
                 inserted_count += rowcount
 
                 logger.debug("Inserted %d titles for %s", rowcount, lang)

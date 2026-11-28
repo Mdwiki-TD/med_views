@@ -6,31 +6,11 @@ bulk upsert and delete_by.
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import create_engine, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from src.app.database.views_db.models import LanguageCount, Statistic, Title, View
+from src.app.database.views_db.models import LanguageCount, Title
 from src.app.database.views_db.services.crud_service import CRUDService
-
-
-@pytest.fixture
-def engine():
-    """Create an in-memory SQLite engine with all tables."""
-    eng = create_engine("sqlite:///:memory:")
-    from src.app.database.views_db.models import BaseModel
-
-    BaseModel.metadata.create_all(eng)
-    yield eng
-    eng.dispose()
-
-
-@pytest.fixture
-def session(engine):
-    """Provide a transactional session."""
-    sess = Session(engine)
-    yield sess
-    sess.close()
-
 
 def load_crud(session, _model: type):
 
@@ -140,144 +120,6 @@ class TestCRUDServiceReads:
         session.commit()
         assert deleted == 2
         assert crud.count() == 1
-
-
-# ---------------------------------------------------------------------------
-# bulk_upsert_do_nothing
-# ---------------------------------------------------------------------------
-
-
-class TestBulkUpsertDoNothing:
-    def test_insert(self, session):
-        crud = load_crud(session, _model=Title)
-        data = [
-            {"lang": "en", "title": "A"},
-            {"lang": "en", "title": "B"},
-        ]
-        rowcount = crud.bulk_upsert_do_nothing(data, index_elements=["lang", "title"])
-        session.commit()
-        assert rowcount == 2
-        assert crud.count() == 2
-
-    def test_duplicate_ignored(self, session):
-        crud = load_crud(session, _model=Title)
-        data = [{"lang": "en", "title": "A"}]
-        crud.bulk_upsert_do_nothing(data, index_elements=["lang", "title"])
-        session.commit()
-        # Second insert of same data should be a no-op
-        rowcount = crud.bulk_upsert_do_nothing(data, index_elements=["lang", "title"])
-        session.commit()
-        assert rowcount == 0
-        assert crud.count() == 1
-
-    def test_empty_data(self, session):
-        crud = load_crud(session, _model=Title)
-        rowcount = crud.bulk_upsert_do_nothing([], index_elements=["lang", "title"])
-        assert rowcount == 0
-
-
-# ---------------------------------------------------------------------------
-# bulk_upsert_do_update
-# ---------------------------------------------------------------------------
-
-
-class TestBulkUpsertDoUpdate:
-    def test_insert(self, session):
-        crud = load_crud(session, _model=View)
-        data = [
-            {"lang": "en", "title": "A", "year": 2024, "agent_type": "all_agents", "views": 100},
-            {"lang": "en", "title": "B", "year": 2024, "agent_type": "all_agents", "views": 200},
-        ]
-        rowcount = crud.bulk_upsert_do_update(
-            data,
-            index_elements=["lang", "title", "year", "agent_type"],
-            update_columns=["views"],
-        )
-        session.commit()
-        assert rowcount == 2
-
-    def test_conflict_updates(self, session):
-        crud = load_crud(session, _model=View)
-        data1 = [{"lang": "en", "title": "A", "year": 2024, "agent_type": "all_agents", "views": 100}]
-        crud.bulk_upsert_do_update(
-            data1,
-            index_elements=["lang", "title", "year", "agent_type"],
-            update_columns=["views"],
-        )
-        session.commit()
-
-        # Upsert with new views value
-        data2 = [{"lang": "en", "title": "A", "year": 2024, "agent_type": "all_agents", "views": 999}]
-        crud.bulk_upsert_do_update(
-            data2,
-            index_elements=["lang", "title", "year", "agent_type"],
-            update_columns=["views"],
-        )
-        session.commit()
-
-        # Verify updated
-        result = session.execute(
-            select(View.views).where(
-                View.lang == "en",
-                View.title == "A",
-                View.year == 2024,
-            )
-        ).scalar_one()
-        assert result == 999
-
-    def test_multiple_update_columns(self, session):
-
-        crud = load_crud(session, _model=Statistic)
-
-        data1 = [
-            {
-                "lang": "en",
-                "year": 2024,
-                "articles": 10,
-                "empty_views": 2,
-                "not_empty_views": 8,
-                "hash_count": 1,
-                "total_views": 100,
-            }
-        ]
-        crud.bulk_upsert_do_update(
-            data1,
-            index_elements=["lang", "year"],
-            update_columns=["articles", "empty_views", "not_empty_views", "hash_count", "total_views"],
-        )
-        session.commit()
-
-        # Update with new values
-        data2 = [
-            {
-                "lang": "en",
-                "year": 2024,
-                "articles": 20,
-                "empty_views": 4,
-                "not_empty_views": 16,
-                "hash_count": 2,
-                "total_views": 200,
-            }
-        ]
-        crud.bulk_upsert_do_update(
-            data2,
-            index_elements=["lang", "year"],
-            update_columns=["articles", "empty_views", "not_empty_views", "hash_count", "total_views"],
-        )
-        session.commit()
-
-        stat = session.execute(select(Statistic).where(Statistic.lang == "en", Statistic.year == 2024)).scalar_one()
-        assert stat.articles == 20
-        assert stat.total_views == 200
-
-    def test_empty_data(self, session):
-        crud = load_crud(session, _model=View)
-        rowcount = crud.bulk_upsert_do_update(
-            [],
-            index_elements=["lang", "title", "year", "agent_type"],
-            update_columns=["views"],
-        )
-        assert rowcount == 0
 
 
 # ---------------------------------------------------------------------------

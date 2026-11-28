@@ -387,8 +387,10 @@ class CRUDService[ModelT]:
 
     def bulk_upsert_do_nothing(
         self,
-        data: Sequence[dict[str, Any]],
-        index_elements: Sequence[str],
+        items: Iterable[dict[str, Any]],
+        *,
+        index_elements: Sequence[str] | None = None,
+        commit: bool = True,
     ) -> int:
         """Bulk INSERT … ON CONFLICT DO NOTHING (dialect-agnostic).
 
@@ -401,18 +403,18 @@ class CRUDService[ModelT]:
         Returns:
             int: Number of rows actually inserted (rowcount).
         """
-        if not data:
+        if not items:
             return 0
 
         table = self.model.__table__
 
         if self._is_mysql():
-            stmt = mysql_insert(table).values(data)
+            stmt = mysql_insert(table).values(items)
             # MySQL: INSERT IGNORE silently skips duplicate-key rows.
             stmt = stmt.prefix_with("IGNORE")
         else:
             # SQLite
-            stmt = sqlite_insert(table).values(data)
+            stmt = sqlite_insert(table).values(items)
             stmt = stmt.on_conflict_do_nothing(index_elements=list(index_elements))
 
         result = self.session.execute(stmt)
@@ -420,9 +422,11 @@ class CRUDService[ModelT]:
 
     def bulk_upsert_do_update(
         self,
-        data: Sequence[dict[str, Any]],
-        index_elements: Sequence[str],
-        update_columns: Sequence[str],
+        items: Iterable[dict[str, Any]],
+        *,
+        index_elements: Sequence[str] | None = None,
+        update_columns: Sequence[str] | None = None,
+        commit: bool = True,
     ) -> int:
         """Bulk INSERT … ON CONFLICT … DO UPDATE (dialect-agnostic).
 
@@ -437,20 +441,20 @@ class CRUDService[ModelT]:
         Returns:
             int: rowcount from the execute call.
         """
-        if not data:
+        if not items:
             return 0
 
         table = self.model.__table__
 
         if self._is_mysql():
-            stmt = mysql_insert(table).values(data)
+            stmt = mysql_insert(table).values(items)
             # MySQL ON DUPLICATE KEY UPDATE: use stmt.inserted.<col> to reference
             # the value that *would* have been inserted.
             mysql_set = {col: getattr(stmt.inserted, col) for col in update_columns}
             stmt = stmt.on_duplicate_key_update(**mysql_set)
         else:
             # SQLite: use stmt.excluded.<col> for the would-be-inserted value.
-            stmt = sqlite_insert(table).values(data)
+            stmt = sqlite_insert(table).values(items)
             sqlite_set = {col: getattr(stmt.excluded, col) for col in update_columns}
             stmt = stmt.on_conflict_do_update(
                 index_elements=list(index_elements),

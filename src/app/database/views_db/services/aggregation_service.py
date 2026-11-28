@@ -104,7 +104,7 @@ class AggregationService:
                 "total_views": total_views,
             }
             crud.bulk_upsert_do_update(
-                [data],
+                items=[data],
                 index_elements=["lang", "year", "agent_type"],
                 update_columns=["total_views"],
             )
@@ -203,7 +203,7 @@ class AggregationService:
                 "total_views": total_views,
             }
             statistic_crud.bulk_upsert_do_update(
-                [data],
+                items=[data],
                 index_elements=["lang", "year"],
                 update_columns=[
                     "articles",

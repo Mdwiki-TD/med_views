@@ -354,7 +354,9 @@ class CRUDService[ModelT]:
             return 0
 
         mapper = inspect(self.model)
-        pk_names = [mapper.get_property_by_column(col).key for col in mapper.primary_key]  # pyright: ignore[reportOptionalMemberAccess]
+        pk_names = [
+            mapper.get_property_by_column(col).key for col in mapper.primary_key
+        ]  # pyright: ignore[reportOptionalMemberAccess]
 
         for row in rows:
             missing = [name for name in pk_names if name not in row]
@@ -385,11 +387,11 @@ class CRUDService[ModelT]:
     # Dialect-aware bulk upsert (MySQL / SQLite)
     # ------------------------------------------------------------------ #
 
-    def upsert_do_nothing(
+    def bulk_upsert_do_nothing(
         self,
         items: Iterable[dict[str, Any]],
         *,
-        conflict_columns: Sequence[str] | None = None,
+        index_elements: Sequence[str] | None = None,
         commit: bool = True,
     ) -> int:
         """Insert many rows, silently skipping rows that hit a unique/primary key conflict.
@@ -401,7 +403,7 @@ class CRUDService[ModelT]:
 
         Args:
             items: Mappings of attribute name -> value. All items must have the same keys.
-            conflict_columns: Optional conflict target (attribute names). Only used by SQLite;
+            index_elements: Optional conflict target (attribute names). Only used by SQLite;
                 MySQL reacts to any unique key, so it ignores this argument.
             commit: Commit after the statement. Pass False to let the caller control the transaction.
 
@@ -419,7 +421,7 @@ class CRUDService[ModelT]:
 
         dialect = self.dialect_name
         if dialect == "sqlite":
-            index_elements = self._resolve_columns(conflict_columns) if conflict_columns else None
+            index_elements = self._resolve_columns(index_elements) if index_elements else None
             stmt = sqlite_insert(self.model).on_conflict_do_nothing(index_elements=index_elements)
         elif dialect in ("mysql", "mariadb"):
             # Self-assignment of the primary key: the row is left untouched on duplicates.
@@ -428,15 +430,15 @@ class CRUDService[ModelT]:
             pk_col = inspect(self.model).primary_key[0]
             stmt = mysql_insert(self.model).on_duplicate_key_update({pk_col.name: pk_col})
         else:
-            raise NotImplementedError(f"upsert_do_nothing does not support dialect {dialect!r}")
+            raise NotImplementedError(f"bulk_upsert_do_nothing does not support dialect {dialect!r}")
 
         return self._execute_upsert(stmt, rows, commit=commit)
 
-    def upsert_do_update(
+    def bulk_upsert_do_update(
         self,
         items: Iterable[dict[str, Any]],
         *,
-        conflict_columns: Sequence[str] | None = None,
+        index_elements: Sequence[str] | None = None,
         update_columns: Sequence[str] | None = None,
         commit: bool = True,
     ) -> int:
@@ -447,10 +449,10 @@ class CRUDService[ModelT]:
 
         Args:
             items: Mappings of attribute name -> value. All items must have the same keys.
-            conflict_columns: Conflict target (attribute names). REQUIRED on SQLite (it needs an
+            index_elements: Conflict target (attribute names). REQUIRED on SQLite (it needs an
                 explicit target for DO UPDATE). Ignored on MySQL, which reacts to any unique key.
             update_columns: Attribute names to overwrite on conflict. Defaults to every key in the
-                items except the primary key and ``conflict_columns``.
+                items except the primary key and ``index_elements``.
             commit: Commit after the statement. Pass False to let the caller control the transaction.
 
         Returns:
@@ -458,7 +460,7 @@ class CRUDService[ModelT]:
             an unchanged row as 0, so do not treat it as "number of items".
 
         Raises:
-            ValueError: On inconsistent item keys, unknown columns, missing ``conflict_columns``
+            ValueError: On inconsistent item keys, unknown columns, missing ``index_elements``
                 (SQLite) or when there is nothing to update.
             NotImplementedError: If the active dialect is not MySQL/MariaDB or SQLite.
         """
@@ -468,25 +470,25 @@ class CRUDService[ModelT]:
 
         dialect = self.dialect_name
         if dialect not in ("sqlite", "mysql", "mariadb"):
-            raise NotImplementedError(f"upsert_do_update does not support dialect {dialect!r}")
+            raise NotImplementedError(f"bulk_upsert_do_update does not support dialect {dialect!r}")
 
-        if dialect == "sqlite" and not conflict_columns:
-            raise ValueError("upsert_do_update on SQLite requires conflict_columns")
+        if dialect == "sqlite" and not index_elements:
+            raise ValueError("bulk_upsert_do_update on SQLite requires index_elements")
 
         if update_columns is None:
             mapper = inspect(self.model)
             skip = {mapper.get_property_by_column(col).key for col in mapper.primary_key}
-            skip.update(conflict_columns or ())
+            skip.update(index_elements or ())
             update_columns = [key for key in rows[0] if key not in skip]
 
         update_cols = self._resolve_columns(update_columns)
         if not update_cols:
-            raise ValueError("upsert_do_update: no columns to update; use upsert_do_nothing instead")
+            raise ValueError("bulk_upsert_do_update: no columns to update; use bulk_upsert_do_nothing instead")
 
         if dialect == "sqlite":
             stmt = sqlite_insert(self.model)
             stmt = stmt.on_conflict_do_update(
-                index_elements=self._resolve_columns(conflict_columns),
+                index_elements=self._resolve_columns(index_elements),
                 set_={col.name: stmt.excluded[col.name] for col in update_cols},
             )
         else:
