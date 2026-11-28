@@ -389,7 +389,7 @@ class CRUDService[ModelT]:
         self,
         items: Sequence[dict[str, Any]],
         *,
-        index_elements: Sequence[str] | None = None,
+        index_elements: Sequence[str],
         commit: bool = True,
     ) -> int:
         """Insert many rows, silently skipping rows that hit a unique/primary key conflict.
@@ -478,8 +478,10 @@ class CRUDService[ModelT]:
             # SQLite: use stmt.excluded.<col> for the would-be-inserted value.
             stmt = sqlite_insert(self.model).values(items)
             sqlite_set = {col: getattr(stmt.excluded, col) for col in update_columns}
+
+            _index_elements = list(index_elements) if index_elements else None
             stmt = stmt.on_conflict_do_update(
-                index_elements=list(index_elements),
+                index_elements=_index_elements,
                 set_=sqlite_set,
             )
 
