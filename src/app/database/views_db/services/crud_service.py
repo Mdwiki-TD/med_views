@@ -354,9 +354,7 @@ class CRUDService[ModelT]:
             return 0
 
         mapper = inspect(self.model)
-        pk_names = [
-            mapper.get_property_by_column(col).key for col in mapper.primary_key
-        ]  # pyright: ignore[reportOptionalMemberAccess]
+        pk_names = [mapper.get_property_by_column(col).key for col in mapper.primary_key]  # pyright: ignore[reportOptionalMemberAccess]
 
         for row in rows:
             missing = [name for name in pk_names if name not in row]
@@ -503,9 +501,10 @@ class CRUDService[ModelT]:
         self.session.expire_all()
 
     @staticmethod
-    def validate_or_raise(**kwargs) -> None:
+    def validate_or_raise(_match_empty: bool = True, **kwargs) -> None:
         for x, v in kwargs.items():
-            if v is None:
+            # (if not v) will catch (None, 0, [], {}, etc.)
+            if (_match_empty and not v) or v is None:
                 raise ValueError(f"{x.capitalize()} is required")
 
     # ------------------------------------------------------------------
