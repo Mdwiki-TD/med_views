@@ -4,7 +4,7 @@ Title model for storing article titles (revised schema).
 
 from __future__ import annotations
 
-from sqlalchemy import String, Text
+from sqlalchemy import String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import BaseModel
@@ -25,7 +25,7 @@ class Title(BaseModel):
 
     # Composite primary key
     lang: Mapped[str] = mapped_column(String(20), primary_key=True)
-    title: Mapped[str] = mapped_column(Text, primary_key=True)
+    title: Mapped[str] = mapped_column(String(255), primary_key=True)
 
     __table_args__: tuple | dict = ()
 

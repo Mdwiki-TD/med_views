@@ -4,7 +4,7 @@ View model for storing article view counts (corrected).
 
 from __future__ import annotations
 
-from sqlalchemy import Index, Integer, String, Text
+from sqlalchemy import Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import BaseModel
@@ -22,7 +22,7 @@ class View(BaseModel):
 
     # Composite primary key
     lang: Mapped[str] = mapped_column(String(20), primary_key=True)
-    title: Mapped[str] = mapped_column(Text, primary_key=True)
+    title: Mapped[str] = mapped_column(String(255), primary_key=True)
     year: Mapped[int] = mapped_column(Integer, primary_key=True)
     agent_type: Mapped[str] = mapped_column(String(20), primary_key=True)
     views: Mapped[int] = mapped_column(Integer, nullable=False)
