@@ -58,6 +58,11 @@ class DatabaseService:
         self._engine: Engine | None = None
         self._session_factory: sessionmaker[Session] | None = None
 
+    @contextmanager
+    def use[S](self, service_cls: type[S]) -> Generator[S]:
+        with self.get_session() as session:
+            yield service_cls(session)
+
     # ------------------------------------------------------------------
     # Singleton handling
     # ------------------------------------------------------------------
