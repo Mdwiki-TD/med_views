@@ -30,7 +30,12 @@ class TitleService(CRUDService[Title]):
     def __init__(self, session: Session) -> None:
         super().__init__(session)
 
-    def insert_titles(self, lang: str, titles: list[str], chunk_size: int = 1000) -> int:
+    def insert_titles(
+        self,
+        lang: str,
+        titles: list[str],
+        chunk_size: int = 1000,
+    ) -> int:
         """
         Insert titles for a language in bulk.
 
@@ -57,7 +62,10 @@ class TitleService(CRUDService[Title]):
             data = [{"lang": lang, "title": title.replace("_", " ")} for title in chunk]
 
             # Dialect-agnostic bulk upsert (SQLite + MySQL)
-            rowcount = self.bulk_upsert_do_nothing(items=data, index_elements=["lang", "title"])
+            rowcount = self.bulk_upsert_do_nothing(
+                items=data,
+                index_elements=["lang", "title"],
+            )
             inserted_count += rowcount
 
             logger.debug("Inserted %d titles for %s", rowcount, lang)
