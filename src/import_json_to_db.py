@@ -29,7 +29,7 @@ from app.database.views_db.services.view_service import AgentType
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from app.config import Config
-from app.database.views_db.services import (
+from app.database.views_db.services import (  # noqa: F401
     DatabaseService,
     LanguageCountService,
     StatisticService,
@@ -54,11 +54,6 @@ class JsonImporter:
 
         self.db_service = DatabaseService.get_instance(self.config.database_url)
         self.db_service.initialize()
-
-        self.title_service = TitleService(self.db_service)
-        self.view_service = ViewService(self.db_service)
-        self.language_count_service = LanguageCountService(self.db_service)
-        self.statistic_service = StatisticService(self.db_service)
 
     def import_titles(self) -> None:
         """
@@ -89,7 +84,9 @@ class JsonImporter:
                 # Normalize titles (replace underscores with spaces)
                 titles = [t.replace("_", " ") for t in titles]
 
-                count = self.title_service.insert_titles(lang, titles)
+                # One transaction per language file
+                with self.db_service.use(TitleService) as title_service:
+                    count = title_service.insert_titles(lang, titles)
                 logger.debug("Imported %d titles for %s", count, lang)
 
             except (OSError, json.JSONDecodeError) as e:
@@ -159,12 +156,14 @@ class JsonImporter:
                     if not processed_data:
                         continue
 
-                    count = self.view_service.insert_views(
-                        lang=lang,
-                        year=year,
-                        views_data=processed_data,
-                        agent_type=agent_type,
-                    )
+                    # One transaction per language file
+                    with self.db_service.use(ViewService) as view_service:
+                        count = view_service.insert_views(
+                            lang=lang,
+                            year=year,
+                            views_data=processed_data,
+                            agent_type=agent_type,
+                        )
                     logger.debug("Imported %d views for %s/%s", count, lang, year)
 
                 except (OSError, json.JSONDecodeError) as e:
@@ -210,7 +209,8 @@ class JsonImporter:
                 normalized = {t.replace("_", " ") for t in raw_titles}
                 file_count = len(normalized)
 
-                db_count = self.title_service.get_title_count_for_language(lang)
+                with self.db_service.use(TitleService) as title_service:
+                    db_count = title_service.get_title_count_for_language(lang)
 
                 if file_count != db_count:
                     logger.warning(
