@@ -14,8 +14,8 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ...exceptions import RecordNotFoundError
-from ..models.base import BaseModel
+from ....exceptions import RecordNotFoundError
+from ...models.base import BaseModel
 
 logger = logging.getLogger(__name__)
 
@@ -353,7 +353,9 @@ class CRUDService[ModelT: BaseModel]:
             return 0
 
         mapper = inspect(self.model)
-        pk_names = [mapper.get_property_by_column(col).key for col in mapper.primary_key]  # pyright: ignore[reportOptionalMemberAccess]
+        pk_names = [
+            mapper.get_property_by_column(col).key for col in mapper.primary_key
+        ]  # pyright: ignore[reportOptionalMemberAccess]
 
         for row in rows:
             missing = [name for name in pk_names if name not in row]
