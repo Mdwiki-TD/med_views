@@ -2,7 +2,8 @@
 Services for database operations.
 """
 
-from .aggregation_service import AggregationService
+from .language_count_service import LanguageCountService
+from .statistic_service import StatisticService
 from .crud_service import CRUDService
 from .database_service import DatabaseService
 from .title_service import TitleService
@@ -13,6 +14,7 @@ __all__ = [
     "DatabaseService",
     "TitleService",
     "ViewService",
-    "AggregationService",
+    "StatisticService",
     "AgentType",
+    "LanguageCountService",
 ]
