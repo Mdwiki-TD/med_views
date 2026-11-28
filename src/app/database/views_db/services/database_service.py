@@ -73,12 +73,10 @@ class DatabaseService:
 
         if self.database_url.startswith(("mysql", "mariadb")):
             connect_args = {
-                "connect_timeout": 5,
+                "connect_timeout": 10,
                 "read_timeout": 120,
                 "write_timeout": 120,
-                "init_command": 'SET time_zone = "+00:00", NAMES utf8mb4 COLLATE utf8mb4_unicode_ci',
                 "charset": "utf8mb4",
-                "collation": "utf8mb4_unicode_ci",
             }
 
         # Initialize SQLAlchemy engine

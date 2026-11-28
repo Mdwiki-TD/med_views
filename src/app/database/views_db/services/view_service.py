@@ -8,10 +8,10 @@ import logging
 from typing import Literal
 
 from sqlalchemy import delete, func, select
-from sqlalchemy.dialects.sqlite import insert
 
 from ..models import View
 from .database_service import DatabaseService
+from .upsert import upsert_do_update  # dialect-agnostic upsert
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +46,7 @@ class ViewService:
         """
         Insert view counts for a language and year in bulk.
 
-        Uses SQLite-specific upsert to handle duplicates.
+        Uses dialect-agnostic upsert (works on SQLite and MySQL/MariaDB).
 
         Parameters:
             lang: Language code.
@@ -81,15 +81,14 @@ class ViewService:
                     for title, views in chunk
                 ]
 
-                # Use SQLite-specific upsert
-                stmt = insert(View).values(data)
-                stmt = stmt.on_conflict_do_update(
+                # Dialect-agnostic upsert (SQLite + MySQL)
+                rowcount = upsert_do_update(
+                    session,
+                    View.__table__,
+                    data,
                     index_elements=["lang", "title", "year", "agent_type"],
-                    set_={"views": stmt.excluded.views},
+                    update_columns=["views"],
                 )
-
-                result = session.execute(stmt)
-                rowcount = result.rowcount  # pyright: ignore[reportAttributeAccessIssue]
                 inserted_count += rowcount
 
                 logger.debug("Inserted %d views for %s/%s", rowcount, lang, year)

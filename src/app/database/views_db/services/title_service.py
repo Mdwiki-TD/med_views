@@ -7,10 +7,10 @@ from __future__ import annotations
 import logging
 
 from sqlalchemy import delete, func, select
-from sqlalchemy.dialects.sqlite import insert
 
 from ..models import Title
 from .database_service import DatabaseService
+from .upsert import upsert_do_nothing
 
 logger = logging.getLogger(__name__)
 
@@ -59,12 +59,13 @@ class TitleService:
                 # Normalize titles (replace underscores with spaces)
                 data = [{"lang": lang, "title": title.replace("_", " ")} for title in chunk]
 
-                # Use SQLite-specific upsert
-                stmt = insert(Title).values(data)
-                stmt = stmt.on_conflict_do_nothing(index_elements=["lang", "title"])
-
-                result = session.execute(stmt)
-                rowcount = result.rowcount  # pyright: ignore[reportAttributeAccessIssue]
+                # Dialect-agnostic upsert (SQLite + MySQL)
+                rowcount = upsert_do_nothing(
+                    session,
+                    Title.__table__,
+                    data,
+                    index_elements=["lang", "title"],
+                )
                 inserted_count += rowcount
 
                 logger.debug("Inserted %d titles for %s", rowcount, lang)

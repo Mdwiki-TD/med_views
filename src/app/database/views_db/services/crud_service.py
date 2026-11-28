@@ -8,7 +8,7 @@ import logging
 from collections.abc import Iterable, Sequence
 from typing import Any, TypeVar
 
-from sqlalchemy import Select, func, inspect, select, update
+from sqlalchemy import Select, Table, delete, func, inspect, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -300,8 +300,76 @@ class CRUDService[ModelT]:
             return False
 
     # ------------------------------------------------------------------ #
-    # bulk insert/update
+    # bulk insert / upsert / delete
     # ------------------------------------------------------------------ #
+
+    def bulk_upsert_do_nothing(
+        self,
+        data: Sequence[dict[str, Any]],
+        index_elements: Sequence[str],
+    ) -> int:
+        """Bulk INSERT … ON CONFLICT DO NOTHING (dialect-agnostic).
+
+        Works on both SQLite and MySQL/MariaDB.
+
+        Args:
+            data: Rows to insert.
+            index_elements: Columns forming the unique key for conflict detection.
+
+        Returns:
+            int: Number of rows actually inserted (rowcount).
+        """
+        if not data:
+            return 0
+        from .upsert import upsert_do_nothing
+
+        return upsert_do_nothing(
+            self.session,
+            self.model.__table__,
+            data,
+            index_elements,
+        )
+
+    def bulk_upsert_do_update(
+        self,
+        data: Sequence[dict[str, Any]],
+        index_elements: Sequence[str],
+        update_columns: Sequence[str],
+    ) -> int:
+        """Bulk INSERT … ON CONFLICT … DO UPDATE (dialect-agnostic).
+
+        Works on both SQLite and MySQL/MariaDB.
+
+        Args:
+            data: Rows to insert.
+            index_elements: Columns forming the unique key for conflict detection.
+            update_columns: Column names to set on conflict (each set to the
+                would-be-inserted value).
+
+        Returns:
+            int: rowcount from the execute call.
+        """
+        if not data:
+            return 0
+        from .upsert import upsert_do_update
+
+        return upsert_do_update(
+            self.session,
+            self.model.__table__,
+            data,
+            index_elements,
+            update_columns,
+        )
+
+    def delete_by(self, **filters: Any) -> int:
+        """Delete all rows matching the given column=value filters.
+
+        Returns:
+            int: Number of rows deleted.
+        """
+        stmt = delete(self.model).filter_by(**filters)
+        result = self.session.execute(stmt)
+        return result.rowcount  # pyright: ignore[reportAttributeAccessIssue]
 
     def bulk_create(self, items: Iterable[dict[str, Any]]) -> Sequence[ModelT]:
         try:

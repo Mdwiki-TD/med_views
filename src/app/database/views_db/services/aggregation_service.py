@@ -8,10 +8,10 @@ import logging
 from typing import Any
 
 from sqlalchemy import func, select
-from sqlalchemy.dialects.sqlite import insert
 
 from ..models import LanguageCount, Statistic, View
 from .database_service import DatabaseService
+from .upsert import upsert_do_update  # dialect-agnostic upsert
 from .view_service import AgentType
 
 logger = logging.getLogger(__name__)
@@ -79,19 +79,19 @@ class AggregationService:
             total_views: Total view count.
         """
         with self.db_service.get_session() as session:
-            # Use SQLite-specific upsert
             data = {
                 "lang": lang,
                 "year": year,
                 "agent_type": agent_type,
                 "total_views": total_views,
             }
-            stmt = insert(LanguageCount).values(data)
-            stmt = stmt.on_conflict_do_update(
+            upsert_do_update(
+                session,
+                LanguageCount.__table__,
+                [data],
                 index_elements=["lang", "year", "agent_type"],
-                set_={"total_views": stmt.excluded.total_views},
+                update_columns=["total_views"],
             )
-            session.execute(stmt)
 
         logger.debug("Cached language counts for %s/%s (%s)", lang, year, agent_type)
 
@@ -174,7 +174,6 @@ class AggregationService:
             total_views: Total view count.
         """
         with self.db_service.get_session() as session:
-            # Use SQLite-specific upsert
             data = {
                 "lang": lang,
                 "year": year,
@@ -184,18 +183,19 @@ class AggregationService:
                 "hash_count": hash_count,
                 "total_views": total_views,
             }
-            stmt = insert(Statistic).values(data)
-            stmt = stmt.on_conflict_do_update(
+            upsert_do_update(
+                session,
+                Statistic.__table__,
+                [data],
                 index_elements=["lang", "year"],
-                set_={
-                    "articles": stmt.excluded.articles,
-                    "empty_views": stmt.excluded.empty_views,
-                    "not_empty_views": stmt.excluded.not_empty_views,
-                    "hash_count": stmt.excluded.hash_count,
-                    "total_views": stmt.excluded.total_views,
-                },
+                update_columns=[
+                    "articles",
+                    "empty_views",
+                    "not_empty_views",
+                    "hash_count",
+                    "total_views",
+                ],
             )
-            session.execute(stmt)
 
         logger.debug("Cached statistics for %s/%s", lang, year)
 

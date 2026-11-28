@@ -27,7 +27,7 @@ class Title(BaseModel):
     lang: Mapped[str] = mapped_column(String(20), primary_key=True)
     title: Mapped[str] = mapped_column(Text, primary_key=True)
 
-    __table_args__ = {"sqlite_with_rowid": False}
+    __table_args__: tuple | dict = ()
 
     def __repr__(self) -> str:
         return f"<Title(lang='{self.lang}', title='{self.title[:30]}...')>"
