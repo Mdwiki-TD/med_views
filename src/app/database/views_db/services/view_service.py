@@ -111,7 +111,11 @@ class ViewService(CRUDService[View]):
         Returns:
             dict[str, int]: Mapping of title to view count.
         """
-        stmt = select(View.title, View.views).where(View.lang == lang, View.year == year, View.agent_type == agent_type)
+        stmt = select(View.title, View.views).where(
+            View.lang == lang,
+            View.year == year,
+            View.agent_type == agent_type,
+        )
         return dict(self.session.execute(stmt).all())
 
     def get_total_views_for_language_year(
@@ -131,7 +135,11 @@ class ViewService(CRUDService[View]):
         Returns:
             int: Total view count.
         """
-        stmt = select(func.sum(View.views)).where(View.lang == lang, View.year == year, View.agent_type == agent_type)
+        stmt = select(func.sum(View.views)).where(
+            View.lang == lang,
+            View.year == year,
+            View.agent_type == agent_type,
+        )
         result = self.session.execute(stmt).scalar_one_or_none()
         return result or 0
 
@@ -179,7 +187,11 @@ class ViewService(CRUDService[View]):
         Returns:
             int: Number of records deleted.
         """
-        deleted_count = self.delete_by(lang=lang, year=year, agent_type=agent_type)
+        deleted_count = self.delete_by(
+            lang=lang,
+            year=year,
+            agent_type=agent_type,
+        )
         logger.info("Deleted %d views for %s/%s (%s)", deleted_count, lang, year, agent_type)
         return deleted_count
 

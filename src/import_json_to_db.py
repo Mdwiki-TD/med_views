@@ -55,6 +55,10 @@ class JsonImporter:
         self.db_service = DatabaseService.get_instance(self.config.database_url)
         self.db_service.initialize()
 
+        # Each method call on these runs in its own transaction
+        self.title_service = self.db_service.service(TitleService)
+        self.view_service = self.db_service.service(ViewService)
+
     def import_titles(self) -> None:
         """
         Import titles from dumps/titles/<lang>.json files.
@@ -84,9 +88,7 @@ class JsonImporter:
                 # Normalize titles (replace underscores with spaces)
                 titles = [t.replace("_", " ") for t in titles]
 
-                # One transaction per language file
-                with self.db_service.use(TitleService) as title_service:
-                    count = title_service.insert_titles(lang, titles)
+                count = self.title_service.insert_titles(lang, titles)
                 logger.debug("Imported %d titles for %s", count, lang)
 
             except (OSError, json.JSONDecodeError) as e:
@@ -156,14 +158,12 @@ class JsonImporter:
                     if not processed_data:
                         continue
 
-                    # One transaction per language file
-                    with self.db_service.use(ViewService) as view_service:
-                        count = view_service.insert_views(
-                            lang=lang,
-                            year=year,
-                            views_data=processed_data,
-                            agent_type=agent_type,
-                        )
+                    count = self.view_service.insert_views(
+                        lang=lang,
+                        year=year,
+                        views_data=processed_data,
+                        agent_type=agent_type,
+                    )
                     logger.debug("Imported %d views for %s/%s", count, lang, year)
 
                 except (OSError, json.JSONDecodeError) as e:
@@ -209,8 +209,7 @@ class JsonImporter:
                 normalized = {t.replace("_", " ") for t in raw_titles}
                 file_count = len(normalized)
 
-                with self.db_service.use(TitleService) as title_service:
-                    db_count = title_service.get_title_count_for_language(lang)
+                db_count = self.title_service.get_title_count_for_language(lang)
 
                 if file_count != db_count:
                     logger.warning(
