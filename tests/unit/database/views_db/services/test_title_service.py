@@ -14,7 +14,8 @@ from src.app.database.views_db.services.title_service import (
 @pytest.fixture
 def title_service(db_service):
     """Create a title service for testing."""
-    return TitleService(db_service)
+    with db_service.use(TitleService) as service:
+        yield service
 
 
 class TestTitleService:
