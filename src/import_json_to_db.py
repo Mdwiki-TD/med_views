@@ -87,7 +87,7 @@ class JsonImporter:
                 count = self.title_service.insert_titles(lang, titles)
                 logger.debug("Imported %d titles for %s", count, lang)
 
-            except (json.JSONDecodeError, IOError) as e:
+            except (OSError, json.JSONDecodeError) as e:
                 logger.error("Error importing %s: %s", json_file, e)
                 continue
 
@@ -162,7 +162,7 @@ class JsonImporter:
                     )
                     logger.debug("Imported %d views for %s/%s", count, lang, year)
 
-                except (json.JSONDecodeError, IOError) as e:
+                except (OSError, json.JSONDecodeError) as e:
                     logger.error("Error importing %s: %s", json_file, e)
                     continue
 

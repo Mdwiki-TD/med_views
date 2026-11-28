@@ -66,7 +66,7 @@ def init_db(database_url: str, **engine_kwargs: Any) -> sessionmaker[Session]:
 
 
 @contextmanager
-def get_session() -> Generator[Session, None, None]:
+def get_session() -> Generator[Session]:
     """Provide a transactional scope around a series of operations."""
     if SessionLocal is None:
         raise RuntimeError("Database is not initialized. Call init_db() first.")
