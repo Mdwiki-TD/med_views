@@ -18,7 +18,8 @@ from src.app.database.views_db.services import (
 def db_service(tmp_path):
     """Create a temporary database service for testing."""
     db_path = tmp_path / "test.db"
-    service = DatabaseService(db_path)
+    database_url = f"sqlite:///{db_path}"
+    service = DatabaseService(database_url)
     service.initialize()
     yield service
     DatabaseService.reset_instance()
@@ -287,7 +288,8 @@ class TestDatabaseService:
     def test_initialize(self, tmp_path):
         """Test database initialization."""
         db_path = tmp_path / "test.db"
-        service = DatabaseService(db_path)
+        database_url = f"sqlite:///{db_path}"
+        service = DatabaseService(database_url)
         service.initialize()
 
         assert db_path.exists()
@@ -297,7 +299,8 @@ class TestDatabaseService:
         """Test singleton pattern."""
         db_path = tmp_path / "test.db"
 
-        service1 = DatabaseService.get_instance(db_path)
+        database_url = f"sqlite:///{db_path}"
+        service1 = DatabaseService.get_instance(database_url)
         service2 = DatabaseService.get_instance()
 
         assert service1 is service2

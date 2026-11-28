@@ -50,7 +50,8 @@ class JsonImporter:
     def __init__(self) -> None:
         """Initialize the importer."""
         self.config = Config.get_instance()
-        self.db_service = DatabaseService.get_instance(self.config.paths.database_path)
+
+        self.db_service = DatabaseService.get_instance(self.config.database_url)
         self.db_service.initialize()
 
         self.title_service = TitleService(self.db_service)

@@ -7,7 +7,6 @@ from __future__ import annotations
 import logging
 from collections.abc import Generator
 from contextlib import contextmanager
-from pathlib import Path
 
 from sqlalchemy import event
 from sqlalchemy.orm import Session, sessionmaker
@@ -27,32 +26,22 @@ class DatabaseService:
 
     _instance = None
 
-    def __init__(self, database_path: Path) -> None:
-        """
-        Initialize the database service.
-
-        Parameters:
-            database_path: Path to the SQLite database file.
-        """
-        self.database_path = database_path
+    def __init__(self, database_url: str) -> None:
+        """Initialize the database service."""
+        self.database_url = database_url
         self._engine = None
         self._session_factory = None
 
     @classmethod
-    def get_instance(cls, database_path: Path | None = None) -> DatabaseService:
+    def get_instance(cls, database_url: str | None = None) -> DatabaseService:
         """
         Get or create a singleton instance of DatabaseService.
-
-        Parameters:
-            database_path: Path to the SQLite database file. Required on first call.
-
-        Returns:
-            DatabaseService: Singleton instance.
         """
         if cls._instance is None:
-            if database_path is None:
-                raise ValueError("database_path is required on first call to get_instance()")
-            cls._instance = cls(database_path)
+            if database_url is None:
+                raise ValueError("database_url is required on first call to get_instance()")
+            cls._instance = cls(database_url)
+
         return cls._instance
 
     @classmethod
@@ -76,16 +65,26 @@ class DatabaseService:
             logger.debug("Database already initialized")
             return self._session_factory
 
-        logger.info("Initializing database at %s", self.database_path)
+        logger.info("Initializing database at %s", self.database_url)
 
-        # Create parent directory if needed
-        self.database_path.parent.mkdir(parents=True, exist_ok=True)
+        connect_args = {
+            "check_same_thread": False,
+        }
+
+        if self.database_url.startswith(("mysql", "mariadb")):
+            connect_args = {
+                "connect_timeout": 5,
+                "read_timeout": 120,
+                "write_timeout": 120,
+                "init_command": 'SET time_zone = "+00:00", NAMES utf8mb4 COLLATE utf8mb4_unicode_ci',
+                "charset": "utf8mb4",
+                "collation": "utf8mb4_unicode_ci",
+            }
 
         # Initialize SQLAlchemy engine
-        database_url = f"sqlite:///{self.database_path}"
         self._session_factory = init_db(
-            database_url,
-            connect_args={"check_same_thread": False},
+            self.database_url,
+            connect_args=connect_args,
             echo=False,
         )
 
@@ -101,6 +100,9 @@ class DatabaseService:
     def _setup_pragma_events(self) -> None:
         """Set SQLite pragmas via connect event (applies to every connection)."""
         from ..db import engine
+
+        if self.database_url.startswith(("mysql", "mariadb")):
+            return
 
         if engine is None:
             raise RuntimeError("Database engine not initialized")
