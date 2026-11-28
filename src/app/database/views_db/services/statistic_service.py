@@ -118,11 +118,7 @@ class StatisticService(CRUDService[Statistic]):
         Returns:
             dict[str, dict[str, int]]: Mapping of language code to statistics, sorted by total_views descending.
         """
-        stmt = (
-            select(Statistic)
-            .where(Statistic.year == year)
-            .order_by(Statistic.total_views.desc())
-        )
+        stmt = select(Statistic).where(Statistic.year == year).order_by(Statistic.total_views.desc())
         results = self.session.execute(stmt).scalars().all()
 
         return {

@@ -18,6 +18,7 @@ from .view_service import AgentType
 
 logger = logging.getLogger(__name__)
 
+
 class LanguageCountService(CRUDService[LanguageCount]):
     """
     Service for computing and caching language counts.
