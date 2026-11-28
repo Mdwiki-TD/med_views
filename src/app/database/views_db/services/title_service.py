@@ -110,7 +110,7 @@ class TitleService:
         with self.db_service.get_session() as session:
             stmt = select(Title.lang, func.count(Title.title)).group_by(Title.lang)
             results = session.execute(stmt).all()
-            return {lang: count for lang, count in results}
+            return dict(results)
 
     def delete_titles_for_language(self, lang: str) -> int:
         """

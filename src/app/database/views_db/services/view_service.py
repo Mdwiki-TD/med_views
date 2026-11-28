@@ -118,7 +118,7 @@ class ViewService:
                 View.lang == lang, View.year == year, View.agent_type == agent_type
             )
             results = session.execute(stmt).all()
-            return {title: views for title, views in results}
+            return dict(results)
 
     def get_total_views_for_language_year(
         self,

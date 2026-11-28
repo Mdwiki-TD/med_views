@@ -149,7 +149,7 @@ class AggregationService:
                 .order_by(LanguageCount.total_views.desc())
             )
             results = session.execute(stmt).all()
-            return {lang: total_views for lang, total_views in results}
+            return dict(results)
 
     def cache_statistics(
         self,
