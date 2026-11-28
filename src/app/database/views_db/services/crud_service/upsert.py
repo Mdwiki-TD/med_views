@@ -1,40 +1,45 @@
-""" """
+"""
+Upsert / bulk-upsert operations for CRUD services (MySQL / SQLite).
+"""
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Iterable, Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import inspect
 from sqlalchemy.dialects.mysql import insert as mysql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
 
 from ...models.base import BaseModel
+from .helper import CRUDServiceHelper
 
 logger = logging.getLogger(__name__)
 
 
-class CRUDUpsertService[ModelT: BaseModel]:
+class CRUDUpsertService[ModelT: BaseModel](CRUDServiceHelper):
     """
-    Generic CRUD service wrapping a single SQLAlchemy model.
+    Mixin that adds upsert operations to CRUDService.
 
-    The model class is resolved automatically from the generic argument
-    of the subclass, e.g. ``class AdminService(CRUDService[AdminUserRecord, int])``.
+    Depends on attributes/methods provided by the concrete class:
+    ``session``, ``model``, ``model_name``, ``get_by``, ``create`` and ``update``.
     """
 
     model: type[ModelT]
+    model_name: str | None
 
-    def __init__(
-        self,
-        session: Session | Any,
-        dialect_name: str,
-    ) -> None:
-        self.session = session
-        self.model_name = self.model.__name__
-        self._dialect_name = dialect_name
+    if TYPE_CHECKING:
+        # Implemented by CRUDService; declared here only so type checkers understand
+        # upsert_by(). These stubs do not exist at runtime.
+        def get_by(self, **filters: Any) -> ModelT | None: ...
+        def create(self, **fields: Any) -> ModelT: ...
+        def update(self, instance: ModelT, **fields: Any) -> ModelT: ...
+
+    # ------------------------------------------------------------------ #
+    # Single-row upsert
+    # ------------------------------------------------------------------ #
 
     def upsert_by(self, keys: dict[str, Any], **fields: Any) -> tuple[ModelT, bool]:
         """
@@ -70,6 +75,13 @@ class CRUDUpsertService[ModelT: BaseModel]:
             IntegrityError: If creation fails for a reason other than the expected key race (e.g. a different
                 unique constraint), and the retry lookup also fails to find the row.
         """
+        # NOTE: `CRUDService.create()` already commits and, on failure, rolls back via
+        #       commit_or_rollback(). The explicit `self.session.rollback()` below is therefore
+        #       redundant (harmless, but worth removing once confirmed by a test).
+        # NOTE: `update()` ignores None values (`if value is not None`), so upsert_by can never
+        #       set a column to NULL on an existing row. Document this or add an explicit
+        #       "allow_none" option.
+
         # 1) Reject empty keys: without this, get_by() would search with no filters at all, potentially returning
         #    an arbitrary first row from the table instead of a real match.
         if not keys:
@@ -136,6 +148,15 @@ class CRUDUpsertService[ModelT: BaseModel]:
             ValueError: If items have different keys or a column name is unknown.
             NotImplementedError: If the active dialect is not MySQL/MariaDB or SQLite.
         """
+        # TODO(bug): The MySQL branch uses `prefix_with("IGNORE")`, which contradicts the docstring
+        #            above (IGNORE hides data truncation / NOT NULL errors). Replace it with a no-op
+        #            ON DUPLICATE KEY UPDATE, for example:
+        #                col = self._resolve_columns([next(iter(rows[0]))])[0]
+        #                stmt = stmt.on_duplicate_key_update({col.name: col})   # col = col
+        # TODO: `index_elements` is required in the signature but documented as optional.
+        #       Make it `Sequence[str] | None = None`.
+        # TODO: Call `rows = self._prepare_upsert_rows(items)` first (currently unused), and use
+        #       `rows` instead of `items`, so mismatched keys are rejected with a clear ValueError.
         if not items:
             return 0
 
@@ -148,7 +169,7 @@ class CRUDUpsertService[ModelT: BaseModel]:
             # MySQL: INSERT IGNORE silently skips duplicate-key rows.
             stmt = stmt.prefix_with("IGNORE")
         else:
-            raise NotImplementedError(f"bulk_upsert_do_nothing does not support dialect {self._dialect_name!r}")
+            raise NotImplementedError(f"bulk_upsert_do_nothing does not support dialect {self.dialect_name!r}")
 
         return self._execute_upsert(stmt, commit=commit)
 
@@ -182,11 +203,18 @@ class CRUDUpsertService[ModelT: BaseModel]:
                 (SQLite) or when there is nothing to update.
             NotImplementedError: If the active dialect is not MySQL/MariaDB or SQLite.
         """
+        # TODO(bug): `update_columns=None` crashes with TypeError (`for col in update_columns`),
+        #            although the docstring promises a default. Compute the default as:
+        #            every key of rows[0] except the primary key and `index_elements`,
+        #            and raise ValueError("nothing to update") if the result is empty.
+        # TODO: Call `rows = self._prepare_upsert_rows(items)` and
+        #       `self._resolve_columns(update_columns)` (both currently unused) so the
+        #       documented ValueErrors are actually raised.
         if not items:
             return 0
 
         if not (self._is_sqlite() or self._is_mysql()):
-            raise NotImplementedError(f"bulk_upsert_do_update does not support dialect {self._dialect_name!r}")
+            raise NotImplementedError(f"bulk_upsert_do_update does not support dialect {self.dialect_name!r}")
 
         if self._is_sqlite() and not index_elements:
             raise ValueError("bulk_upsert_do_update on SQLite requires index_elements")
@@ -195,16 +223,12 @@ class CRUDUpsertService[ModelT: BaseModel]:
             stmt = mysql_insert(self.model).values(items)
             # MySQL ON DUPLICATE KEY UPDATE: use stmt.inserted.<col> to reference
             # the value that *would* have been inserted.
-            mysql_set = {
-                col: getattr(stmt.inserted, col) for col in update_columns  # pyright: ignore[reportOptionalIterable]
-            }
+            mysql_set = {col: getattr(stmt.inserted, col) for col in update_columns}
             stmt = stmt.on_duplicate_key_update(**mysql_set)
         else:
             # SQLite: use stmt.excluded.<col> for the would-be-inserted value.
             stmt = sqlite_insert(self.model).values(items)
-            sqlite_set = {
-                col: getattr(stmt.excluded, col) for col in update_columns  # pyright: ignore[reportOptionalIterable]
-            }
+            sqlite_set = {col: getattr(stmt.excluded, col) for col in update_columns}
 
             _index_elements = list(index_elements) if index_elements else None
             stmt = stmt.on_conflict_do_update(
@@ -214,8 +238,13 @@ class CRUDUpsertService[ModelT: BaseModel]:
 
         return self._execute_upsert(stmt, commit=commit)
 
+    # ------------------------------------------------------------------ #
+    # Internals
+    # ------------------------------------------------------------------ #
+
     def _prepare_upsert_rows(self, items: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
         """Copy the items and make sure they all share the same set of keys."""
+        # NOTE: Currently not called anywhere. See the TODOs in the bulk_upsert_* methods.
         rows = [dict(item) for item in items]
         if not rows:
             return rows
@@ -230,6 +259,7 @@ class CRUDUpsertService[ModelT: BaseModel]:
 
     def _resolve_columns(self, names: Sequence[str] | None) -> list[Any]:
         """Map model attribute names to their Column objects."""
+        # NOTE: Currently not called anywhere. See the TODOs in the bulk_upsert_* methods.
         mapper = inspect(self.model)
         columns = []
         for name in names or ():
@@ -240,10 +270,12 @@ class CRUDUpsertService[ModelT: BaseModel]:
         return columns
 
     def _execute_upsert(self, stmt: Any, *, commit: bool) -> int:
+        # NOTE: `commit_or_rollback` is defined on CRUDService; add it to the TYPE_CHECKING
+        #       stubs above (or move it into CRUDServiceHelper) to keep type checkers happy.
         try:
             result = self.session.execute(stmt)
             if commit:
-                self.commit_or_rollback()
+                self.commit_or_rollback()  # pyright: ignore[reportAttributeAccessIssue]
         except Exception as exc:
             logger.error("Error upserting %s: %s", self.model_name, exc)
             # Roll back to clear any invalid transaction state so the session can recover.

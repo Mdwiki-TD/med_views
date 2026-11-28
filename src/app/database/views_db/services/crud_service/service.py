@@ -15,20 +15,30 @@ from sqlalchemy.orm import Session
 from ....exceptions import RecordNotFoundError
 from ...models.base import BaseModel
 from .upsert import CRUDUpsertService
-from .helper import CRUDServiceHelper
 
 logger = logging.getLogger(__name__)
 
 PKT = TypeVar("PKT")  # primary key type, e.g. int, str, uuid.UUID
 
 
-class CRUDService[ModelT: BaseModel](CRUDUpsertService, CRUDServiceHelper):
+class CRUDService[ModelT: BaseModel](CRUDUpsertService[ModelT]):
     """
     Generic CRUD service wrapping a single SQLAlchemy model.
 
-    The model class is resolved automatically from the generic argument
-    of the subclass, e.g. ``class AdminService(CRUDService[AdminUserRecord, int])``.
+    Upsert operations come from ``CRUDUpsertService`` and dialect/validation
+    helpers from ``CRUDServiceHelper`` (both inherited).
+
+    Subclasses set the model class explicitly, e.g.::
+
+        class AdminService(CRUDService[AdminUserRecord]):
+            model = AdminUserRecord
     """
+
+    # NOTE: The old docstring claimed the model is "resolved automatically from the generic
+    #       argument", but the code never does that: subclasses must set `model` themselves.
+    #       Either implement it (e.g. in `__init_subclass__` using `__orig_bases__`) or keep
+    #       the docstring as above. Also the old example used two type args (`[AdminUserRecord, int]`)
+    #       while the class only takes one.
 
     model: type[ModelT]
 
@@ -39,11 +49,6 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService, CRUDServiceHelper):
             raise ValueError("CRUDService requires a model class")
 
         self.model_name = getattr(self.model, "__name__", None)
-
-        super().__init__(
-            session,
-            self.dialect_name,
-        )
 
     # ------------------------------------------------------------------ #
     # Read
@@ -73,6 +78,11 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService, CRUDServiceHelper):
         self,
         order_by: Iterable[Any] | None = None,
     ) -> list[ModelT]:
+        # NOTE: Inconsistent with get()/get_by(): list_all() and list() swallow every exception
+        #       and return [], so a DB outage looks like "no data". Consider letting errors
+        #       propagate (as the get_* methods do).
+        # NOTE: list_all() uses the legacy `session.query()` API while the rest uses 2.0-style
+        #       `select()`. It is also redundant with `list()`: consider `return self.list(order_by=order_by)`.
         try:
             stmt = self.session.query(self.model)
 
@@ -99,6 +109,10 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService, CRUDServiceHelper):
         more complex (OR, LIKE, joins, etc.), build your own `Select` and
         pass it to `list_by_statement` instead.
         """
+        # NOTE: A method named `list` shadows the builtin inside the class body. It works at
+        #       runtime (method bodies resolve the builtin), but any class-level use of `list[...]`
+        #       after this definition would break without `from __future__ import annotations`.
+        #       Consider renaming it (e.g. `find`) in a later, breaking change.
         try:
             stmt = self._base_select()
             if filters:
@@ -135,6 +149,9 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService, CRUDServiceHelper):
 
     def add_record(self, instance: ModelT) -> ModelT:
         """Instantiate the model with `fields` and persist it."""
+        # NOTE: The docstring is copy-pasted from create(); this method persists an
+        #       already-built instance. Also the two try/except blocks only log and re-raise,
+        #       so they can be merged into one.
         try:
             self.session.add(instance)
         except Exception:
@@ -151,6 +168,10 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService, CRUDServiceHelper):
 
     def create(self, **fields: Any) -> ModelT:
         """Instantiate the model with `fields` and persist it."""
+        # NOTE: create() duplicates add_record(): it could be `return self.add_record(self.model(**fields))`.
+        # NOTE: `except (IntegrityError, Exception)` is equivalent to `except Exception`
+        #       (IntegrityError is a subclass), and the logger.error() call drops the exception
+        #       details. Use `logger.exception(...)` or include `exc` in the message.
         try:
             instance = self.model(**fields)
             self.session.add(instance)
@@ -169,6 +190,10 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService, CRUDServiceHelper):
 
     def update(self, instance: ModelT, **fields: Any) -> ModelT:
         """Set attributes on `instance` and persist the change."""
+        # NOTE: `if value is not None` means a column can never be set to NULL through update().
+        #       Consider an explicit sentinel (e.g. `UNSET`) or an `allow_none` flag.
+        # NOTE: Unknown attributes are silently ignored (only a warning is logged). The commented-out
+        #       CRUDError suggests raising instead, which would catch typos in field names.
         for key, value in fields.items():
             if not hasattr(instance, key):
                 logger.warning("%s has no attribute %r; ignoring", self.model_name, key)
@@ -189,6 +214,8 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService, CRUDServiceHelper):
         validate: bool = False,
     ) -> ModelT:
         """Set attributes on `instance` and persist the change."""
+        # NOTE: The `validate` parameter is accepted but never used (the call is commented out).
+        #       Either implement it or remove it.
         record = self.get_record_by_id(pk)
         if record is None:
             logger.error("Error updating %s id=%s: record not found", self.model_name, pk)
@@ -207,6 +234,10 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService, CRUDServiceHelper):
         Update the row with primary key `pk` if it exists, else create it.
         Returns (instance, created).
         """
+        # NOTE: When the row does not exist, `pk` is NOT passed to create(), so the new row gets an
+        #       auto-generated primary key instead of `pk`. Probably should be
+        #       `self.create(**{pk_name: pk}, **fields)`, or this method belongs in
+        #       CRUDUpsertService next to upsert_by().
         instance = self.get_record_by_id(pk)
         if instance is not None:
             return self.update(instance, **fields), False
@@ -221,6 +252,7 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService, CRUDServiceHelper):
         Returns:
             True when a row was deleted, otherwise False.
         """
+        # NOTE: `if record:` relies on the model's truthiness; `if record is not None` is safer.
         if pk is None:
             return False
 
@@ -230,6 +262,7 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService, CRUDServiceHelper):
         return False
 
     def delete_record(self, record: ModelT) -> bool:
+        # NOTE: Returns False on any error (including DB outages), unlike create/update which re-raise.
         try:
             self.session.delete(record)
             self.commit_or_rollback()
@@ -239,7 +272,7 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService, CRUDServiceHelper):
             return False
 
     # ------------------------------------------------------------------ #
-    # bulk insert / upsert / delete
+    # bulk insert / update / delete
     # ------------------------------------------------------------------ #
 
     def delete_by(self, **filters: Any) -> int:
@@ -248,11 +281,16 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService, CRUDServiceHelper):
         Returns:
             int: Number of rows deleted.
         """
+        # NOTE: Unlike every other write method, delete_by() neither commits nor rolls back.
+        #       Add a `commit: bool = True` parameter (as bulk_update has), or document this.
+        # NOTE: With empty `filters` this deletes the WHOLE table. Consider rejecting empty filters.
         stmt = delete(self.model).filter_by(**filters)
         result = self.session.execute(stmt)
         return result.rowcount  # pyright: ignore[reportAttributeAccessIssue]
 
     def bulk_create(self, items: Iterable[dict[str, Any]]) -> Sequence[ModelT]:
+        # NOTE: Returned instances are not refreshed; server-generated values may be expired
+        #       after commit and trigger a lazy load on first access.
         try:
             instances = [self.model(**fields) for fields in items]
             self.session.add_all(instances)
@@ -290,9 +328,7 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService, CRUDServiceHelper):
             return 0
 
         mapper = inspect(self.model)
-        pk_names = [
-            mapper.get_property_by_column(col).key for col in mapper.primary_key
-        ]  # pyright: ignore[reportOptionalMemberAccess]
+        pk_names = [mapper.get_property_by_column(col).key for col in mapper.primary_key]  # pyright: ignore[reportOptionalMemberAccess]
 
         for row in rows:
             missing = [name for name in pk_names if name not in row]
@@ -333,6 +369,8 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService, CRUDServiceHelper):
 
     def update_or_404(self, pk: PKT, **kwargs) -> ModelT:  # pyright: ignore[reportInvalidTypeVarUse]
         """Update an assessment record."""
+        # NOTE: The docstring is not generic ("assessment record"). Also `if not orm_obj` should be
+        #       `is None`, and the message differs from get_or_404(): reuse `self.get_or_404(pk)`.
         orm_obj = self.get_record_by_id(pk)
         if not orm_obj:
             raise RecordNotFoundError(f"Record with ID {pk} not found")
@@ -346,9 +384,6 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService, CRUDServiceHelper):
     # Internals
     # ------------------------------------------------------------------ #
 
-    def _base_select(self) -> Select[tuple[ModelT]]:
-        return select(self.model)  # pyright: ignore[reportReturnType]
-
     def commit_or_rollback(self) -> None:
         try:
             self.session.commit()
@@ -356,20 +391,11 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService, CRUDServiceHelper):
             self.session.rollback()
             raise
 
+    def _base_select(self) -> Select[tuple[ModelT]]:
+        return select(self.model)  # pyright: ignore[reportReturnType]
+
     def expire_all(self) -> None:
         self.session.expire_all()
-
-    @staticmethod
-    def validate_or_raise(_match_empty: bool = True, **kwargs) -> None:
-        CRUDServiceHelper.validate_or_raise(_match_empty, **kwargs)
-
-    # ------------------------------------------------------------------
-    # Internal helpers
-    # ------------------------------------------------------------------
-
-    @property
-    def dialect_name(self):
-        return self.session.get_bind().dialect.name
 
     def _release_db_connection(self) -> None:
         """End the read transaction left open by the initial loads.
@@ -381,6 +407,9 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService, CRUDServiceHelper):
         pool, so they cannot help a connection that never went back. Committing returns it,
         and the next ``persist`` checks out a fresh, validated one.
         """
+        # NOTE: This docstring describes a specific workflow ("first changed title", "persist"),
+        #       not generic CRUD. It likely belongs to the service that needs it. If several
+        #       services use it, keep it here but rewrite the docstring generically.
         try:
             self.commit_or_rollback()
         except Exception as e:
