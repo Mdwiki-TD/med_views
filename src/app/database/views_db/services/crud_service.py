@@ -387,81 +387,142 @@ class CRUDService[ModelT]:
 
     def bulk_upsert_do_nothing(
         self,
-        items: Iterable[dict[str, Any]],
+        items: Sequence[dict[str, Any]],
         *,
         index_elements: Sequence[str] | None = None,
         commit: bool = True,
     ) -> int:
-        """Bulk INSERT … ON CONFLICT DO NOTHING (dialect-agnostic).
+        """Insert many rows, silently skipping rows that hit a unique/primary key conflict.
 
-        Works on both SQLite and MySQL/MariaDB.
+        - SQLite: ``INSERT ... ON CONFLICT [(cols)] DO NOTHING``.
+        - MySQL: ``INSERT ... ON DUPLICATE KEY UPDATE pk = pk`` (a no-op update). This is used
+          instead of ``INSERT IGNORE`` because IGNORE also hides unrelated errors
+          (data truncation, NOT NULL violations, ...).
 
         Args:
-            data: Rows to insert.
-            index_elements: Columns forming the unique key for conflict detection.
+            items: Mappings of attribute name -> value. All items must have the same keys.
+            index_elements: Optional conflict target (attribute names). Only used by SQLite;
+                MySQL reacts to any unique key, so it ignores this argument.
+            commit: Commit after the statement. Pass False to let the caller control the transaction.
 
         Returns:
-            int: Number of rows actually inserted (rowcount).
+            The affected row count reported by the driver. It is only reliable as "rows actually
+            inserted" on SQLite; on MySQL a no-op update may report 0 or 1 depending on driver flags.
+
+        Raises:
+            ValueError: If items have different keys or a column name is unknown.
+            NotImplementedError: If the active dialect is not MySQL/MariaDB or SQLite.
         """
         if not items:
             return 0
 
-        table = self.model.__table__
-
-        if self._is_mysql():
-            stmt = mysql_insert(table).values(items)
+        if self._is_sqlite():
+            # SQLite
+            stmt = sqlite_insert(self.model).values(items)
+            stmt = stmt.on_conflict_do_nothing(index_elements=list(index_elements))
+        elif self._is_mysql():
+            stmt = mysql_insert(self.model).values(items)
             # MySQL: INSERT IGNORE silently skips duplicate-key rows.
             stmt = stmt.prefix_with("IGNORE")
         else:
-            # SQLite
-            stmt = sqlite_insert(table).values(items)
-            stmt = stmt.on_conflict_do_nothing(index_elements=list(index_elements))
+            raise NotImplementedError(f"bulk_upsert_do_nothing does not support dialect {self.dialect_name!r}")
 
-        result = self.session.execute(stmt)
-        return result.rowcount  # pyright: ignore[reportAttributeAccessIssue]
+        return self._execute_upsert(stmt, [], commit=commit)
 
     def bulk_upsert_do_update(
         self,
-        items: Iterable[dict[str, Any]],
+        items: Sequence[dict[str, Any]],
         *,
         index_elements: Sequence[str] | None = None,
         update_columns: Sequence[str] | None = None,
         commit: bool = True,
     ) -> int:
-        """Bulk INSERT … ON CONFLICT … DO UPDATE (dialect-agnostic).
+        """Insert many rows; on a unique/primary key conflict update the existing row instead.
 
-        Works on both SQLite and MySQL/MariaDB.
+        - SQLite: ``INSERT ... ON CONFLICT (cols) DO UPDATE SET col = excluded.col``.
+        - MySQL: ``INSERT ... ON DUPLICATE KEY UPDATE col = VALUES(col)``.
 
         Args:
-            data: Rows to insert.
-            index_elements: Columns forming the unique key for conflict detection.
-            update_columns: Column names to set on conflict (each set to the
-                would-be-inserted value).
+            items: Mappings of attribute name -> value. All items must have the same keys.
+            index_elements: Conflict target (attribute names). REQUIRED on SQLite (it needs an
+                explicit target for DO UPDATE). Ignored on MySQL, which reacts to any unique key.
+            update_columns: Attribute names to overwrite on conflict. Defaults to every key in the
+                items except the primary key and ``index_elements``.
+            commit: Commit after the statement. Pass False to let the caller control the transaction.
 
         Returns:
-            int: rowcount from the execute call.
+            The affected row count reported by the driver. On MySQL an updated row counts as 2 and
+            an unchanged row as 0, so do not treat it as "number of items".
+
+        Raises:
+            ValueError: On inconsistent item keys, unknown columns, missing ``index_elements``
+                (SQLite) or when there is nothing to update.
+            NotImplementedError: If the active dialect is not MySQL/MariaDB or SQLite.
         """
         if not items:
             return 0
 
-        table = self.model.__table__
+        if self.dialect_name not in ("sqlite", "mysql", "mariadb"):
+            raise NotImplementedError(f"bulk_upsert_do_update does not support dialect {self.dialect_name!r}")
+
+        if self._is_sqlite() and not index_elements:
+            raise ValueError("bulk_upsert_do_update on SQLite requires index_elements")
 
         if self._is_mysql():
-            stmt = mysql_insert(table).values(items)
+            stmt = mysql_insert(self.model).values(items)
             # MySQL ON DUPLICATE KEY UPDATE: use stmt.inserted.<col> to reference
             # the value that *would* have been inserted.
             mysql_set = {col: getattr(stmt.inserted, col) for col in update_columns}
             stmt = stmt.on_duplicate_key_update(**mysql_set)
         else:
             # SQLite: use stmt.excluded.<col> for the would-be-inserted value.
-            stmt = sqlite_insert(table).values(items)
+            stmt = sqlite_insert(self.model).values(items)
             sqlite_set = {col: getattr(stmt.excluded, col) for col in update_columns}
             stmt = stmt.on_conflict_do_update(
                 index_elements=list(index_elements),
                 set_=sqlite_set,
             )
 
-        result = self.session.execute(stmt)
+        return self._execute_upsert(stmt, [], commit=commit)
+
+    def _prepare_upsert_rows(self, items: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Copy the items and make sure they all share the same set of keys."""
+        rows = [dict(item) for item in items]
+        if not rows:
+            return rows
+
+        expected = set(rows[0])
+        for row in rows[1:]:
+            if set(row) != expected:
+                raise ValueError(
+                    f"upsert: all items must have the same keys; expected {sorted(expected)}, got {sorted(row)}"
+                )
+        return rows
+
+    def _resolve_columns(self, names: Sequence[str] | None) -> list[Any]:
+        """Map model attribute names to their Column objects."""
+        mapper = inspect(self.model)
+        columns = []
+        for name in names or ():
+            try:
+                columns.append(mapper.columns[name])
+            except KeyError:
+                raise ValueError(f"{self.model_name} has no column attribute {name!r}") from None
+        return columns
+
+    def _execute_upsert(self, stmt: Any, rows: list[dict[str, Any]], *, commit: bool) -> int:
+        try:
+            result = self.session.execute(stmt, rows)
+            if commit:
+                self.commit_or_rollback()
+        except Exception as exc:
+            logger.error("Error upserting %s: %s", self.model_name, exc)
+            # Roll back to clear any invalid transaction state so the session can recover.
+            try:
+                self.session.rollback()
+            except Exception:
+                pass
+            raise
         return result.rowcount  # pyright: ignore[reportAttributeAccessIssue]
 
     # ------------------------------------------------------------------ #

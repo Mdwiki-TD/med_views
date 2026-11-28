@@ -354,9 +354,7 @@ class CRUDService[ModelT]:
             return 0
 
         mapper = inspect(self.model)
-        pk_names = [
-            mapper.get_property_by_column(col).key for col in mapper.primary_key
-        ]  # pyright: ignore[reportOptionalMemberAccess]
+        pk_names = [mapper.get_property_by_column(col).key for col in mapper.primary_key]  # pyright: ignore[reportOptionalMemberAccess]
 
         for row in rows:
             missing = [name for name in pk_names if name not in row]
@@ -419,18 +417,18 @@ class CRUDService[ModelT]:
         if not rows:
             return 0
 
-        dialect = self.dialect_name
-        if dialect == "sqlite":
+        if self._is_sqlite():
+            # SQLite
             index_elements = self._resolve_columns(index_elements) if index_elements else None
             stmt = sqlite_insert(self.model).on_conflict_do_nothing(index_elements=index_elements)
-        elif dialect in ("mysql", "mariadb"):
+        elif self._is_mysql():
             # Self-assignment of the primary key: the row is left untouched on duplicates.
             # The real column is used (not VALUES(pk)), otherwise a conflict on another unique
             # key would overwrite the primary key of the existing row.
             pk_col = inspect(self.model).primary_key[0]
             stmt = mysql_insert(self.model).on_duplicate_key_update({pk_col.name: pk_col})
         else:
-            raise NotImplementedError(f"bulk_upsert_do_nothing does not support dialect {dialect!r}")
+            raise NotImplementedError(f"bulk_upsert_do_nothing does not support dialect {self.dialect_name!r}")
 
         return self._execute_upsert(stmt, rows, commit=commit)
 
@@ -468,11 +466,10 @@ class CRUDService[ModelT]:
         if not rows:
             return 0
 
-        dialect = self.dialect_name
-        if dialect not in ("sqlite", "mysql", "mariadb"):
-            raise NotImplementedError(f"bulk_upsert_do_update does not support dialect {dialect!r}")
+        if self.dialect_name not in ("sqlite", "mysql", "mariadb"):
+            raise NotImplementedError(f"bulk_upsert_do_update does not support dialect {self.dialect_name!r}")
 
-        if dialect == "sqlite" and not index_elements:
+        if self._is_sqlite() and not index_elements:
             raise ValueError("bulk_upsert_do_update on SQLite requires index_elements")
 
         if update_columns is None:
@@ -485,15 +482,18 @@ class CRUDService[ModelT]:
         if not update_cols:
             raise ValueError("bulk_upsert_do_update: no columns to update; use bulk_upsert_do_nothing instead")
 
-        if dialect == "sqlite":
+        if self._is_mysql():
+            stmt = mysql_insert(self.model)
+            mysql_set = {col.name: stmt.inserted[col.name] for col in update_cols}
+            stmt = stmt.on_duplicate_key_update(mysql_set)
+        else:
+            # SQLite: use stmt.excluded.<col> for the would-be-inserted value.
             stmt = sqlite_insert(self.model)
+            sqlite_set = {col.name: stmt.excluded[col.name] for col in update_cols}
             stmt = stmt.on_conflict_do_update(
                 index_elements=self._resolve_columns(index_elements),
-                set_={col.name: stmt.excluded[col.name] for col in update_cols},
+                set_=sqlite_set,
             )
-        else:
-            stmt = mysql_insert(self.model)
-            stmt = stmt.on_duplicate_key_update({col.name: stmt.inserted[col.name] for col in update_cols})
 
         return self._execute_upsert(stmt, rows, commit=commit)
 
@@ -535,7 +535,7 @@ class CRUDService[ModelT]:
             except Exception:
                 pass
             raise
-        return result.rowcount  # pyright: ignore[reportAttributeAccessIssue]
+        return result.all  # pyright: ignore[reportAttributeAccessIssue]
 
     # ------------------------------------------------------------------ #
     # or 404

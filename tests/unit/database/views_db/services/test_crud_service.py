@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from src.app.database.views_db.models import LanguageCount, Title
 from src.app.database.views_db.services.crud_service import CRUDService
 
+
 def load_crud(session, _model: type):
 
     class TestCRUD(CRUDService[_model]):
