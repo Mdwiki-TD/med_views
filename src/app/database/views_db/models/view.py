@@ -28,7 +28,10 @@ class View(BaseModel):
     views: Mapped[int] = mapped_column(Integer, nullable=False)
 
     # Index for paginated queries: WHERE lang=? AND year=? AND agent_type=? ORDER BY views DESC
-    __table_args__ = (Index("idx_views_lang_year_agent_views", "lang", "year", "agent_type", "views"),)
+    __table_args__ = (
+        Index("idx_views_lang_year_agent_views", "lang", "year", "agent_type", "views"),
+        {"sqlite_with_rowid": False},
+    )
 
     def __repr__(self) -> str:
         return (

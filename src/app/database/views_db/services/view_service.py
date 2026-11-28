@@ -91,9 +91,9 @@ class ViewService:
                 result = session.execute(stmt)
                 inserted_count += result.rowcount
 
-                logger.debug(f"Inserted {result.rowcount} views for {lang}/{year}")
+                logger.debug("Inserted %d views for %s/%s", result.rowcount, lang, year)
 
-        logger.info(f"Inserted {inserted_count} views for {lang}/{year} ({agent_type})")
+        logger.info("Inserted %d views for %s/%s (%s)", inserted_count, lang, year, agent_type)
         return inserted_count
 
     def get_views_for_language_year(
@@ -198,7 +198,7 @@ class ViewService:
             )
             result = session.execute(stmt)
             deleted_count = result.rowcount
-            logger.info(f"Deleted {deleted_count} views for {lang}/{year} ({agent_type})")
+            logger.info("Deleted %d views for %s/%s (%s)", deleted_count, lang, year, agent_type)
             return deleted_count
 
 
