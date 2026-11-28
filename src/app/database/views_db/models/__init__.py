@@ -2,6 +2,7 @@
 SQLAlchemy models for the medical views database (revised schema).
 """
 
+from .base import BaseModel
 from .language_count import LanguageCount
 from .statistic import Statistic
 from .title import Title
@@ -12,4 +13,5 @@ __all__ = [
     "View",
     "LanguageCount",
     "Statistic",
+    "BaseModel",
 ]

@@ -9,16 +9,17 @@ from collections.abc import Iterable, Sequence
 from typing import Any, TypeVar
 
 from sqlalchemy import Select, delete, func, inspect, select, update
-from sqlalchemy.dialects import mysql as mysql_dialect
-from sqlalchemy.dialects import sqlite as sqlite_dialect
+from sqlalchemy.dialects.mysql import insert as mysql_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ...exceptions import RecordNotFoundError
+from ..models.base import BaseModel
 
 logger = logging.getLogger(__name__)
 
-ModelT = TypeVar("ModelT")  # , bound=db.Model
+ModelT = TypeVar("ModelT", bound=BaseModel)
 PKT = TypeVar("PKT")  # primary key type, e.g. int, str, uuid.UUID
 
 
@@ -353,7 +354,9 @@ class CRUDService[ModelT]:
             return 0
 
         mapper = inspect(self.model)
-        pk_names = [mapper.get_property_by_column(col).key for col in mapper.primary_key]  # pyright: ignore[reportOptionalMemberAccess]
+        pk_names = [
+            mapper.get_property_by_column(col).key for col in mapper.primary_key
+        ]  # pyright: ignore[reportOptionalMemberAccess]
 
         for row in rows:
             missing = [name for name in pk_names if name not in row]
@@ -380,6 +383,10 @@ class CRUDService[ModelT]:
 
         return len(rows)
 
+    # ------------------------------------------------------------------ #
+    # Dialect-aware bulk upsert (MySQL / SQLite)
+    # ------------------------------------------------------------------ #
+
     def bulk_upsert_do_nothing(
         self,
         data: Sequence[dict[str, Any]],
@@ -402,12 +409,12 @@ class CRUDService[ModelT]:
         table = self.model.__table__
 
         if self._is_mysql():
-            stmt = mysql_dialect.insert(table).values(data)
+            stmt = mysql_insert(table).values(data)
             # MySQL: INSERT IGNORE silently skips duplicate-key rows.
             stmt = stmt.prefix_with("IGNORE")
         else:
             # SQLite
-            stmt = sqlite_dialect.insert(table).values(data)
+            stmt = sqlite_insert(table).values(data)
             stmt = stmt.on_conflict_do_nothing(index_elements=list(index_elements))
 
         result = self.session.execute(stmt)
@@ -438,14 +445,14 @@ class CRUDService[ModelT]:
         table = self.model.__table__
 
         if self._is_mysql():
-            stmt = mysql_dialect.insert(table).values(data)
+            stmt = mysql_insert(table).values(data)
             # MySQL ON DUPLICATE KEY UPDATE: use stmt.inserted.<col> to reference
             # the value that *would* have been inserted.
             mysql_set = {col: getattr(stmt.inserted, col) for col in update_columns}
             stmt = stmt.on_duplicate_key_update(**mysql_set)
         else:
             # SQLite: use stmt.excluded.<col> for the would-be-inserted value.
-            stmt = sqlite_dialect.insert(table).values(data)
+            stmt = sqlite_insert(table).values(data)
             sqlite_set = {col: getattr(stmt.excluded, col) for col in update_columns}
             stmt = stmt.on_conflict_do_update(
                 index_elements=list(index_elements),

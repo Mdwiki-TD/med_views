@@ -17,7 +17,7 @@ from src.app.database.views_db.services.crud_service import CRUDService
 def engine():
     """Create an in-memory SQLite engine with all tables."""
     eng = create_engine("sqlite:///:memory:")
-    from src.app.database.views_db.db import BaseModel
+    from src.app.database.views_db.models import BaseModel
 
     BaseModel.metadata.create_all(eng)
     yield eng

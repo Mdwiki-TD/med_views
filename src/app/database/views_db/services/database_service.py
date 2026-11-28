@@ -7,13 +7,37 @@ from __future__ import annotations
 import logging
 from collections.abc import Generator
 from contextlib import contextmanager
+from typing import Any
 
-from sqlalchemy import event
+from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
-from ..db import BaseModel, init_db
+from ..models.base import BaseModel
 
 logger = logging.getLogger(__name__)
+
+# Global engine and session factory initialized via init_db().
+engine: Engine | None = None
+SessionLocal: sessionmaker[Session] | None = None
+
+
+def init_db(database_url: str, **engine_kwargs: Any) -> sessionmaker[Session]:
+    """Initialize the SQLAlchemy engine and session factory."""
+    global engine, SessionLocal
+
+    # Dispose old engine to release connections before replacing it
+    if engine is not None:
+        engine.dispose()
+
+    # expire_on_commit=False preserves behavior where objects remain accessible
+    # after commit without triggering new queries.
+    engine = create_engine(database_url, **engine_kwargs)
+    SessionLocal = sessionmaker(
+        bind=engine,
+        autoflush=False,
+        expire_on_commit=False,
+    )
+    return SessionLocal
 
 
 class DatabaseService:
@@ -47,9 +71,8 @@ class DatabaseService:
     @classmethod
     def reset_instance(cls) -> None:
         """Reset the singleton instance (useful for testing)."""
+        global engine
         if cls._instance is not None and cls._instance._session_factory is not None:
-            from ..db import engine
-
             if engine is not None:
                 engine.dispose()
         cls._instance = None
@@ -97,7 +120,7 @@ class DatabaseService:
 
     def _setup_pragma_events(self) -> None:
         """Set SQLite pragmas via connect event (applies to every connection)."""
-        from ..db import engine
+        global engine
 
         if self.database_url.startswith(("mysql", "mariadb")):
             return
@@ -117,7 +140,7 @@ class DatabaseService:
 
     def _create_tables(self) -> None:
         """Create all database tables."""
-        from ..db import engine
+        global engine
 
         if engine is None:
             raise RuntimeError("Database engine not initialized")
@@ -168,7 +191,7 @@ class DatabaseService:
 
         WARNING: This will delete all data in the database.
         """
-        from ..db import engine
+        global engine
 
         if engine is None:
             raise RuntimeError("Database engine not initialized")
