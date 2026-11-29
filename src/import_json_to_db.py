@@ -48,16 +48,30 @@ class JsonImporter:
     into the database.
     """
 
-    def __init__(self) -> None:
-        """Initialize the importer."""
+    def __init__(
+        self,
+        db_service: DatabaseService | None = None,
+        title_service: TitleService | None = None,
+        view_service: ViewService | None = None,
+    ) -> None:
+        """Initialize the importer.
+
+        Parameters:
+            db_service: Optional DatabaseService instance. Defaults to a new
+                singleton obtained from Config.
+            title_service: Optional TitleService proxy. Defaults to
+                ``db_service.service(TitleService)``.
+            view_service: Optional ViewService proxy. Defaults to
+                ``db_service.service(ViewService)``.
+        """
         self.config = Config.get_instance()
 
-        self.db_service = DatabaseService.get_instance(self.config.database_url)
+        self.db_service = db_service or DatabaseService.get_instance(self.config.database_url)
         self.db_service.initialize()
 
         # Each method call on these runs in its own transaction
-        self.title_service = self.db_service.service(TitleService)
-        self.view_service = self.db_service.service(ViewService)
+        self.title_service = title_service or self.db_service.service(TitleService)
+        self.view_service = view_service or self.db_service.service(ViewService)
 
         self.titles_dir = self.config.paths.titles
         self.update_med_views_dir = self.config.paths.update_med_views
