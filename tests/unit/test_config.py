@@ -123,8 +123,13 @@ class TestDatabaseConfig:
         """Test load() uses defaults for missing env vars."""
         with patch.dict(os.environ, {}, clear=True):
             # Remove specific vars
-            for var in ["DATABASE_HOST", "DATABASE_PORT", "TOOL_REPLICA_USER",
-                        "TOOL_REPLICA_PASSWORD", "TOOL_REPLICA_CACHE_TTL"]:
+            for var in [
+                "DATABASE_HOST",
+                "DATABASE_PORT",
+                "TOOL_REPLICA_USER",
+                "TOOL_REPLICA_PASSWORD",
+                "TOOL_REPLICA_CACHE_TTL",
+            ]:
                 os.environ.pop(var, None)
 
             config = DatabaseConfig.load()

@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-
 from .io.dump_utils import DumpManager
 from .sql_loader import MedicalTitlesRepository
 
