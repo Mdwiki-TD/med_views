@@ -22,18 +22,16 @@ class ViewsFetcher:
     def __init__(
         self,
         pageviews_client: PageviewsClient | None = None,
-        raw_views_by_year_all_agents: Path | None = None,
+        raw_views_path: Path | None = None,
     ) -> None:
         """Initialize the ViewsFetcher."""
-        self.raw_views_by_year_all_agents = (
-            raw_views_by_year_all_agents or Config.get_instance().paths.raw_views_by_year_all_agents
-        )
+        self.raw_views_path = raw_views_path or Config.get_instance().paths.raw_views_by_year_all_agents
 
         self._client = pageviews_client or PageviewsClient(
             parallelism=Config.get_instance().parallelism,
         )
 
-    def article_views(self, site: str, articles: list[str], year: int = 2024) -> dict[str, int]:
+    def fetch_views(self, site: str, articles: list[str], year: int = 2024) -> dict[str, int]:
         """Get article views for a specific site and year.
 
         Parameters:
@@ -54,12 +52,9 @@ class ViewsFetcher:
             end=f"{year}1231",
         )
 
-        new_data: dict[str, int] = {}
-
-        for title, views in data.items():
-            title = title.replace("_", " ")
-
-            new_data[title] = views.get(str(year)) or views.get("all", 0)
+        new_data: dict[str, int] = {
+            title.replace("_", " "): views.get(str(year)) or views.get("all", 0) for title, views in data.items()
+        }
 
         return new_data
 
@@ -84,12 +79,7 @@ class ViewsFetcher:
             end="20251231",
         )
 
-        new_data = {}
-
-        for title, views in data.items():
-            title = title.replace("_", " ")
-
-            new_data[title] = views
+        new_data = {title.replace("_", " "): views for title, views in data.items()}
 
         return new_data
 
@@ -103,7 +93,7 @@ class ViewsFetcher:
         Returns:
             pathlib.Path: Path to the "{lang}.json" file inside the year directory.
         """
-        dir_v = self.raw_views_by_year_all_agents / str(year)
+        dir_v = self.raw_views_path / str(year)
 
         if not dir_v.exists():
             dir_v.mkdir(parents=True)

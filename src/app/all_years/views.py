@@ -73,7 +73,7 @@ class MultiYearViewsService:
         for i in range(0, len(titles), 500):
             group = titles[i : i + 500]
             if year:
-                data = self._fetcher.article_views(langcode, group, year)
+                data = self._fetcher.fetch_views(langcode, group, year)
             else:
                 data = self._fetcher.article_views_all_years(langcode, group)
 

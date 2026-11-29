@@ -68,12 +68,12 @@ class TestMultiYearViewsService:
     def test_get_one_lang_views_by_titles_with_year(self):
         """Test get_one_lang_views_by_titles with specific year"""
         mock_fetcher = MagicMock()
-        mock_fetcher.article_views.return_value = {"Art1": 100}
+        mock_fetcher.fetch_views.return_value = {"Art1": 100}
 
         service = MultiYearViewsService(views_fetcher=mock_fetcher)
         result = service.get_one_lang_views_by_titles("en", ["Art1"], year=2024)
 
-        mock_fetcher.article_views.assert_called_once()
+        mock_fetcher.fetch_views.assert_called_once()
         assert result == {"Art1": 100}
 
     def test_load_one_lang_views_zero_true(self):
@@ -96,12 +96,12 @@ class TestMultiYearViewsService:
     def test_load_one_lang_views_with_year(self):
         """Test load_one_lang_views passes year to fetcher"""
         mock_fetcher = MagicMock()
-        mock_fetcher.article_views.return_value = {"Art1": 500}
+        mock_fetcher.fetch_views.return_value = {"Art1": 500}
 
         service = MultiYearViewsService(views_fetcher=mock_fetcher, zero=False)
         result = service.load_one_lang_views("en", ["Art1"], year=2024)
 
-        mock_fetcher.article_views.assert_called_once()
+        mock_fetcher.fetch_views.assert_called_once()
         assert result == {"Art1": 500}
 
     def test_get_one_lang_views_from_cache(self, tmp_path):
@@ -196,7 +196,7 @@ class TestSingleYearViewsService:
     def test_get_one_lang_views_by_titles(self):
         """Test fetching views for all titles."""
         mock_fetcher = MagicMock()
-        mock_fetcher.article_views.return_value = {"Cancer": 1000}
+        mock_fetcher.fetch_views.return_value = {"Cancer": 1000}
 
         service = MultiYearViewsService(views_fetcher=mock_fetcher)
         result = service.get_one_lang_views_by_titles("en", ["Cancer"], 2024)
@@ -206,7 +206,7 @@ class TestSingleYearViewsService:
     def test_get_one_lang_views_by_titles_batching(self):
         """Test that get_one_lang_views_by_titles batches requests in groups of 500."""
         mock_fetcher = MagicMock()
-        mock_fetcher.article_views.return_value = {}
+        mock_fetcher.fetch_views.return_value = {}
 
         service = MultiYearViewsService(views_fetcher=mock_fetcher)
 
@@ -214,4 +214,4 @@ class TestSingleYearViewsService:
         titles = [f"Art{i}" for i in range(1200)]
         service.get_one_lang_views_by_titles("en", titles, 2024)
 
-        assert mock_fetcher.article_views.call_count == 3  # Should have made 3 API calls
+        assert mock_fetcher.fetch_views.call_count == 3  # Should have made 3 API calls

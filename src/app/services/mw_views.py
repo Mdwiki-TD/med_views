@@ -88,6 +88,7 @@ class PageviewsClientHelper:
                 article_dict = dict(sorted(article_dict.items(), key=lambda item: item[0]))
 
                 new_data[article] = article_dict
+
         return new_data
 
 
@@ -109,7 +110,7 @@ class PageviewsClient(PageviewsClientHelper):
         self.headers = {"User-Agent": user_agent if user_agent else default_user_agent}
         self.parallelism = parallelism or 10
 
-    def article_views(
+    def fetch_article_views(
         self,
         project: str,
         articles: str | list[str],
@@ -251,30 +252,25 @@ class PageviewsClient(PageviewsClientHelper):
         """
         Aggregate pageview counts per article into yearly totals and an overall total.
 
-        Calls article_views to retrieve monthly view counts, converts article names (underscores to spaces), sums counts by year and a cumulative "all" key (ignoring None values), sorts each article's keys, filters entries via filter_data, and returns the resulting structure.
+        Calls fetch_article_views to retrieve monthly view counts, converts article names (underscores to spaces), sums counts by year and a cumulative "all" key (ignoring None values), sorts each article's keys, filters entries via filter_data, and returns the resulting structure.
 
         Returns:
             dict: Mapping from article title (str) to a dictionary whose keys are year strings (e.g., "2024") and "all", with integer cumulative view counts for each key.
         """
         time_start = time.time()
 
-        article_monthly_data = self.article_views(project, articles, **kwargs)
+        article_monthly_data = self.fetch_article_views(project, articles, **kwargs)
 
         new_data = self.summarize_monthly_views(article_monthly_data)
         new_data = self.filter_data(new_data)
 
         delta = time.time() - time_start
 
-        logger.debug(f"article_views, (articles:{len(articles):,}) new_data:{len(new_data):,} time: {delta:.2f} sec")
+        logger.debug(f"(articles:{len(articles):,}) new_data:{len(new_data):,} time: {delta:.2f} sec")
 
         return new_data
 
 
 __all__ = [
-    "PageviewsClientHelper",
     "PageviewsClient",
-    "parse_date",
-    "format_date",
-    "timestamps_between",
-    "month_from_day",
 ]
