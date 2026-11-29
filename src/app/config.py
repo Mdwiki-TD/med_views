@@ -65,7 +65,7 @@ class ViewsDataPaths:
         │   ├── titles/
         │   │   └─── ar.json, ..., en.json
         │   │
-        │   └── views_by_year/
+        │   └── raw_views_by_year_all_agents/
         │       └── 2016, ..., 2025
         │           └── ar.json, ..., en.json
         │
@@ -88,8 +88,8 @@ class ViewsDataPaths:
 
     views_data_path: Path
     dump_dir_path: Path
-    dump_dir_titles_path: Path
-    dump_dir_views_by_year_path: Path
+    titles: Path
+    raw_views_by_year_all_agents: Path
     update_med_views: Path
 
     @classmethod
@@ -108,13 +108,13 @@ class ViewsDataPaths:
         # dumps paths
         dump_dir_path = views_data_path / "dumps"
 
-        dump_dir_titles_path = dump_dir_path / "titles"
-        dump_dir_views_by_year_path = dump_dir_path / "views_by_year"
+        titles = dump_dir_path / "titles"
+        raw_views_by_year_all_agents = dump_dir_path / "raw_views_by_year_all_agents"
 
         # --------------------------
         # Create directories
-        dump_dir_titles_path.mkdir(parents=True, exist_ok=True)
-        dump_dir_views_by_year_path.mkdir(parents=True, exist_ok=True)
+        titles.mkdir(parents=True, exist_ok=True)
+        raw_views_by_year_all_agents.mkdir(parents=True, exist_ok=True)
 
         views_by_year_all_agents.mkdir(parents=True, exist_ok=True)
         views_by_year_users_agents.mkdir(parents=True, exist_ok=True)
@@ -122,8 +122,8 @@ class ViewsDataPaths:
         return cls(
             views_data_path=views_data_path,
             dump_dir_path=dump_dir_path,
-            dump_dir_titles_path=dump_dir_titles_path,
-            dump_dir_views_by_year_path=dump_dir_views_by_year_path,
+            titles=titles,
+            raw_views_by_year_all_agents=raw_views_by_year_all_agents,
             update_med_views=update_med_views,
         )
 

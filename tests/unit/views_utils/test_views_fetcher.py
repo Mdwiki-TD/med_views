@@ -65,7 +65,7 @@ class TestViewsFetcher:
     def test_get_view_file(self):
         """Test computing view file path."""
         with tempfile.TemporaryDirectory() as tmpdir:
-            fetcher = ViewsFetcher(dump_dir_views_by_year_path=Path(tmpdir))
+            fetcher = ViewsFetcher(raw_views_by_year_all_agents=Path(tmpdir))
             result = fetcher.get_view_file("en", 2024)
 
             expected_dir = Path(tmpdir) / "2024"

@@ -59,19 +59,23 @@ class JsonImporter:
         self.title_service = self.db_service.service(TitleService)
         self.view_service = self.db_service.service(ViewService)
 
+        self.titles_dir = self.config.paths.titles
+        self.update_med_views_dir = self.config.paths.update_med_views
+        self.raw_views_path = self.config.paths.raw_views_by_year_all_agents
+        self.useragent_views_path = self.update_med_views_dir / "views_by_year_users_agents"
+
     def import_titles(self) -> None:
         """
         Import titles from dumps/titles/<lang>.json files.
 
         Reads each language file and inserts titles into the database.
         """
-        titles_dir = self.config.paths.dump_dir_titles_path
 
-        if not titles_dir.exists():
-            logger.warning("Titles directory does not exist: %s", titles_dir)
+        if not self.titles_dir.exists():
+            logger.warning("Titles directory does not exist: %s", self.titles_dir)
             return
 
-        json_files = list(titles_dir.glob("*.json"))
+        json_files = list(self.titles_dir.glob("*.json"))
         logger.info("Found %d title files to import", len(json_files))
 
         for json_file in tqdm(json_files, desc="Importing titles"):
@@ -101,16 +105,14 @@ class JsonImporter:
         """
         Import views from the appropriate directory based on agent_type.
 
-        - all_agents: reads from dumps/views_by_year/<year>/<lang>.json
+        - all_agents: reads from dumps/raw_views_by_year_all_agents/<year>/<lang>.json
         - users_agents: reads from update_med_views/views_by_year_users_agents/<year>/<lang>.json
 
         Parameters:
             agent_type: Type of agent data ('all_agents' or 'users_agents').
         """
-        if agent_type == "users_agents":
-            views_dir = self.config.paths.update_med_views / "views_by_year_users_agents"
-        else:
-            views_dir = self.config.paths.dump_dir_views_by_year_path
+
+        views_dir = self.useragent_views_path if agent_type == "users_agents" else self.raw_views_path
 
         if not views_dir.exists():
             logger.warning("Views directory does not exist: %s", views_dir)
@@ -197,9 +199,8 @@ class JsonImporter:
         logger.info("Verifying import...")
 
         # Check title counts
-        titles_dir = self.config.paths.dump_dir_titles_path
-        if titles_dir.exists():
-            for json_file in titles_dir.glob("*.json"):
+        if self.titles_dir.exists():
+            for json_file in self.titles_dir.glob("*.json"):
                 lang = json_file.stem
 
                 with open(json_file, encoding="utf-8") as f:

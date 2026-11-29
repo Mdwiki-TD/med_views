@@ -26,7 +26,7 @@ class DumpManager:
         dump_dir_titles_path: Path | None = None,
     ) -> None:
         """Initialize the DumpManager."""
-        self.dump_dir_titles_path = dump_dir_titles_path or Config.get_instance().paths.dump_dir_titles_path
+        self.dump_dir_titles_path = dump_dir_titles_path or Config.get_instance().paths.titles
         self.dump_dir_path = dump_dir_path or Config.get_instance().paths.dump_dir_path
 
     def count_languages_in_json(self) -> dict[str, int]:

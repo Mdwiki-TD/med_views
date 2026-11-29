@@ -21,15 +21,15 @@ class TitlesLoader:
         titles_repo: MedicalTitlesRepository | None = None,
         local: bool = False,
         dump_dir_path: Path | None = None,
+        dump_dir_titles_path: Path | None = None,
     ) -> None:
         """Initialize the repository."""
-        self.config = Config.get_instance()
         self.dump_manager = dump_manager or DumpManager()
         self.titles_repo = titles_repo or MedicalTitlesRepository()
         self.local = local
 
-        self.dump_dir_path = dump_dir_path or self.config.paths.dump_dir_path
-        self.dump_dir_titles_path = self.config.paths.dump_dir_titles_path
+        self.dump_dir_path = dump_dir_path or Config.get_instance().paths.dump_dir_path
+        self.dump_dir_titles_path = dump_dir_titles_path or Config.get_instance().paths.titles
 
     def start(self) -> None:
 

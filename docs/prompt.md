@@ -19,7 +19,7 @@ Known examples (the list is not complete; finding the rest is part of the task):
 $MED_VIEWS_PATH
 ├── dumps
 │   ├── titles/<lang>.json
-│   ├── views_by_year/<year>/<lang>.json        # {title: views}
+│   ├── raw_views_by_year_all_agents/<year>/<lang>.json        # {title: views}
 │   └── views_new/all/<lang>.json               # {title: {"<year>": views, "all": total}}
 └── update_med_views
     ├── languages_titles_counts.json

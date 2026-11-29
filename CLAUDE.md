@@ -83,7 +83,7 @@ $MED_VIEWS_PATH (default: ~data/views/)
     │   ├── titles/
     │   │   └─── ar.json, ..., en.json
     │   │
-    │   └── views_by_year/
+    │   └── raw_views_by_year_all_agents/
     │       └── 2016, ..., 2025
     │           └── ar.json, ..., en.json
     │

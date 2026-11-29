@@ -21,7 +21,7 @@ This document designs the migration of all file-based data storage under `$MED_V
 #### Code Verification Results
 
 **Agent Type Data Sources**:
-- `after1.py`: Reads `dumps/views_by_year/<year>/<lang>.json`, writes to `update_med_views/views_by_year_all_agents/<year>/<lang>.json` (filters views > 0)
+- `after1.py`: Reads `dumps/raw_views_by_year_all_agents/<year>/<lang>.json`, writes to `update_med_views/views_by_year_all_agents/<year>/<lang>.json` (filters views > 0)
 - `after2.py`: Reads from **both** `views_by_year_all_agents/` and `views_by_year_users_agents/`, writes `<year>_languages_counts.json`
 - **Finding**: No code writes to `views_by_year_users_agents/`. This directory is created by config but populated externally (manual import or separate process).
 
@@ -42,12 +42,12 @@ This document designs the migration of all file-based data storage under `$MED_V
 | Module | Purpose | Input | Output | Data Shape | Collector? |
 |--------|---------|-------|--------|------------|------------|
 | `titles_loader.py` | Load/save article titles | SQL DB | `dumps/titles/<lang>.json`, `dumps/all_languages_titles.json`, `dumps/languages_titles_counts.json` | `{lang: [titles]}`, `{lang: count}` | Yes |
-| `all_years/run.py` | Orchestrate view collection | Titles, existing views | `dumps/views_by_year/<year>/<lang>.json`, `dumps/empty_views_*.json` | `{title: views}` | Yes |
+| `all_years/run.py` | Orchestrate view collection | Titles, existing views | `dumps/raw_views_by_year_all_agents/<year>/<lang>.json`, `dumps/empty_views_*.json` | `{title: views}` | Yes |
 | `all_years/views.py` | Fetch and cache views | API, cached files | Updates cache | `{title: {year: views}}` | Yes |
 | `all_years/stats.py` | Compute statistics | View data | `dumps/<year>_summary.json`, `dumps/<year>_stats_all.json` | Aggregate stats | Yes |
-| `after1.py` | Filter views > 0 | `dumps/views_by_year/...` | `update_med_views/views_by_year_all_agents/...` | `{title: views}` (filtered) | Yes |
+| `after1.py` | Filter views > 0 | `dumps/raw_views_by_year_all_agents/...` | `update_med_views/views_by_year_all_agents/...` | `{title: views}` (filtered) | Yes |
 | `after2.py` | Aggregate language counts | `update_med_views/views_by_year_*/...` | `update_med_views/views_by_year_*/<year>_languages_counts.json` | `{lang: total_views}` | Yes |
-| `report_generator.py` | Generate wiki reports | `dumps/views_by_year/...` | `dumps/<year>_views_by_lang.json`, `dumps/<year>_text.txt` | Aggregated views | **No (read-only)** |
+| `report_generator.py` | Generate wiki reports | `dumps/raw_views_by_year_all_agents/...` | `dumps/<year>_views_by_lang.json`, `dumps/<year>_text.txt` | Aggregated views | **No (read-only)** |
 | `io/dump_utils.py` | JSON I/O utilities | Various | Various | Generic | Utility |
 
 #### Data Flow Diagram (Corrected)
@@ -64,7 +64,7 @@ Phase 1: Title Collection
 Phase 2: View Collection
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │ MultiYearViewsPipeline.start()                                              │
-│   → dumps/views_by_year/<year>/<lang>.json (spaces, not underscores)        │
+│   → dumps/raw_views_by_year_all_agents/<year>/<lang>.json (spaces, not underscores)        │
 │   → dumps/<year>_summary.json (stats per lang)                              │
 │   → dumps/<year>_stats_all.json (all langs stats)                           │
 │   → dumps/empty_views_*.json (titles with 0 views)                          │
@@ -73,7 +73,7 @@ Phase 2: View Collection
 Phase 3: View Filtering (after1.py)
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │ process_raw_views()                                                         │
-│   - Input: dumps/views_by_year/<year>/<lang>.json                           │
+│   - Input: dumps/raw_views_by_year_all_agents/<year>/<lang>.json                           │
 │   - Filter: views > 0 only                                                  │
 │   - Skip: 2015, non-numeric folders, invalid JSON                           │
 │   → update_med_views/views_by_year_all_agents/<year>/<lang>.json            │
@@ -91,7 +91,7 @@ Phase 4: Aggregation (after2.py)
 Read-Only (Out of Scope):
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │ ReportGenerator.start()                                                     │
-│   - Reads: dumps/views_by_year/<year>/<lang>.json                           │
+│   - Reads: dumps/raw_views_by_year_all_agents/<year>/<lang>.json                           │
 │   - Writes: dumps/<year>_views_by_lang.json, dumps/<year>_text.txt          │
 │   - Uploads to MDWiki                                                       │
 └─────────────────────────────────────────────────────────────────────────────┘
@@ -286,7 +286,7 @@ src/app/database/views_db/
 
 **Import Order** (Corrected):
 1. Import titles from `dumps/titles/<lang>.json`
-2. Import views from `dumps/views_by_year/<year>/<lang>.json` as `agent_type='all_agents'`
+2. Import views from `dumps/raw_views_by_year_all_agents/<year>/<lang>.json` as `agent_type='all_agents'`
 3. Compute and cache `language_counts` and `statistics`
 4. **Note**: `views_by_year_users_agents/` data comes from external source; not imported automatically
 
@@ -386,7 +386,7 @@ src/app/database/views_db/
 - None found in current code review
 
 **(b) Readers of Old JSON Files Not Converted**:
-- `report_generator.py`: Reads `dumps/views_by_year/<year>/<lang>.json` (out of scope, read-only)
+- `report_generator.py`: Reads `dumps/raw_views_by_year_all_agents/<year>/<lang>.json` (out of scope, read-only)
 
 **(c) Differences Found by Parity Checks**:
 - To be determined after implementation

@@ -32,6 +32,7 @@ class MultiYearViewsPipeline:
         local: bool = False,
         zero: bool = False,
         dump_dir_path: Path | None = None,
+        titles_repo: MedicalTitlesRepository | None = None,
     ) -> None:
         self.local = local
         self.zero = zero
@@ -49,6 +50,7 @@ class MultiYearViewsPipeline:
         self.stats_service = MultiYearStatsService(dump_dir_path=self.dump_dir_path)
         self.views_fetcher = views_fetcher or ViewsFetcher()
         self.empty_data_all: dict[str, list[str]] = {}
+        self.titles_repo = titles_repo or MedicalTitlesRepository()
 
     def dump_empty_data_all(
         self,
@@ -129,8 +131,7 @@ class MultiYearViewsPipeline:
         all_infos = self.dump_manager.load_languages_counts()
 
         if not all_infos and not self.local:
-            titles_repo = MedicalTitlesRepository()
-            data = titles_repo.get_language_article_counts_sql()
+            data = self.titles_repo.get_language_article_counts_sql()
             return data
 
         if all_infos:

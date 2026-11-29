@@ -1,9 +1,9 @@
 """
 Filter per-year language view files, keeping only titles with views > 0.
 
-Pipeline (`dumps/views_by_year` -> `update_med_views/views_by_year_all_agents`):
-   - Input: `dumps/views_by_year/<year>/<lang>.json`, a flat `{title: views}` mapping.
-     Example of `dumps/views_by_year/2021/ab.json`:
+Pipeline (`dumps/raw_views_by_year_all_agents` -> `update_med_views/views_by_year_all_agents`):
+   - Input: `dumps/raw_views_by_year_all_agents/<year>/<lang>.json`, a flat `{title: views}` mapping.
+     Example of `dumps/raw_views_by_year_all_agents/2021/ab.json`:
      {"Аџьар Ҟаԥшь": 672, "Иҳәаадоу аҳақьымцәа": 567, "Example": 0}
    - Folders whose name is not a number, and excluded years such as `"2015"`, are skipped.
    - For every other year, `views_by_year_all_agents/<year>/<lang>.json` is written
@@ -33,7 +33,7 @@ Directory layout used by this script ($MED_VIEWS_PATH, default: ~data/views/):
 
 $MED_VIEWS_PATH
     ├── dumps
-    │   └── views_by_year/                  <- input
+    │   └── raw_views_by_year_all_agents/                  <- input
     │       └── 2016, ..., 2025
     │           └── ar.json, ..., en.json
     │
@@ -44,7 +44,7 @@ $MED_VIEWS_PATH
 """
 
 # Input: per-year language files (`<year>/<lang>.json`)
-RAW_SOURCE_PATH = config.paths.dump_dir_path / "views_by_year"
+RAW_SOURCE_PATH = config.paths.dump_dir_path / "raw_views_by_year_all_agents"
 
 # Output: per-year language files containing only titles with views > 0
 ALL_AGENTS_OUTPUT_PATH = config.paths.update_med_views / "views_by_year_all_agents"

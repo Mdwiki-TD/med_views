@@ -88,7 +88,7 @@ python3 start_views.py
 
 - Iterates through collected titles
 - Uses Wikimedia Pageviews API to fetch view counts
-- Stores yearly JSON data in `~/data/views/dumps/views_by_year/YYYY/`
+- Stores yearly JSON data in `~/data/views/dumps/raw_views_by_year_all_agents/YYYY/`
 
 **Parameters:**
 
@@ -225,7 +225,7 @@ $MED_VIEWS_PATH (default: ~data/views/)
     │   ├── titles/
     │   │   └─── ar.json, ..., en.json
     │   │
-    │   └── views_by_year/
+    │   └── raw_views_by_year_all_agents/
     │       └── 2016, ..., 2025
     │           └── ar.json, ..., en.json
     │

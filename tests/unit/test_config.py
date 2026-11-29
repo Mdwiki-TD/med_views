@@ -157,15 +157,15 @@ class TestViewsDataPaths:
         paths = ViewsDataPaths(
             views_data_path=Path("/data/views"),
             dump_dir_path=Path("/data/views/dumps"),
-            dump_dir_titles_path=Path("/data/views/dumps/titles"),
-            dump_dir_views_by_year_path=Path("/data/views/dumps/views_by_year"),
+            titles=Path("/data/views/dumps/titles"),
+            raw_views_by_year_all_agents=Path("/data/views/dumps/raw_views_by_year_all_agents"),
             update_med_views=Path("/data/views/update_med_views"),
         )
 
         assert paths.views_data_path == Path("/data/views")
         assert paths.dump_dir_path == Path("/data/views/dumps")
-        assert paths.dump_dir_titles_path == Path("/data/views/dumps/titles")
-        assert paths.dump_dir_views_by_year_path == Path("/data/views/dumps/views_by_year")
+        assert paths.titles == Path("/data/views/dumps/titles")
+        assert paths.raw_views_by_year_all_agents == Path("/data/views/dumps/raw_views_by_year_all_agents")
         assert paths.update_med_views == Path("/data/views/update_med_views")
 
     def test_load_with_env_var(self, tmp_path):
@@ -177,8 +177,8 @@ class TestViewsDataPaths:
 
             assert paths.views_data_path == views_path
             assert paths.dump_dir_path == views_path / "dumps"
-            assert paths.dump_dir_titles_path == views_path / "dumps" / "titles"
-            assert paths.dump_dir_views_by_year_path == views_path / "dumps" / "views_by_year"
+            assert paths.titles == views_path / "dumps" / "titles"
+            assert paths.raw_views_by_year_all_agents == views_path / "dumps" / "raw_views_by_year_all_agents"
             assert paths.update_med_views == views_path / "update_med_views"
 
     def test_load_creates_directories(self, tmp_path):
@@ -189,7 +189,7 @@ class TestViewsDataPaths:
             ViewsDataPaths.load()
 
             assert (views_path / "dumps" / "titles").exists()
-            assert (views_path / "dumps" / "views_by_year").exists()
+            assert (views_path / "dumps" / "raw_views_by_year_all_agents").exists()
             assert (views_path / "update_med_views" / "views_by_year_all_agents").exists()
             assert (views_path / "update_med_views" / "views_by_year_users_agents").exists()
 
