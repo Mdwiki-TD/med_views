@@ -71,30 +71,10 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService[ModelT]):
         Raises database connection errors to the caller; only returns None
         when no matching row is found.
         """
-        stmt = self._base_select().filter_by(**filters)
+        stmt = select(self.model).filter_by(**filters)
         return self.session.execute(stmt).scalars().first()  # pyright: ignore[reportReturnType]
 
     def list_all(
-        self,
-        order_by: Iterable[Any] | None = None,
-    ) -> list[ModelT]:
-        # NOTE: Inconsistent with get()/get_by(): list_all() and list() swallow every exception
-        #       and return [], so a DB outage looks like "no data". Consider letting errors
-        #       propagate (as the get_* methods do).
-        # NOTE: list_all() uses the legacy `session.query()` API while the rest uses 2.0-style
-        #       `select()`. It is also redundant with `list()`: consider `return self.list(order_by=order_by)`.
-        try:
-            stmt = self.session.query(self.model)
-
-            if order_by:
-                stmt = stmt.order_by(*order_by)
-
-            return list(stmt.all())
-        except Exception as exc:
-            logger.error("Error listing %s records: %s", self.model_name, exc)
-            return []
-
-    def list(
         self,
         *,
         filters: dict[str, Any] | None = None,
@@ -109,12 +89,9 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService[ModelT]):
         more complex (OR, LIKE, joins, etc.), build your own `Select` and
         pass it to `list_by_statement` instead.
         """
-        # NOTE: A method named `list` shadows the builtin inside the class body. It works at
-        #       runtime (method bodies resolve the builtin), but any class-level use of `list[...]`
-        #       after this definition would break without `from __future__ import annotations`.
-        #       Consider renaming it (e.g. `find`) in a later, breaking change.
         try:
-            stmt = self._base_select()
+            # Build a SQLAlchemy 2.0 select statement with optional filters, ordering, and pagination
+            stmt = select(self.model)
             if filters:
                 stmt = stmt.filter_by(**filters)
             if order_by:
@@ -328,7 +305,9 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService[ModelT]):
             return 0
 
         mapper = inspect(self.model)
-        pk_names = [mapper.get_property_by_column(col).key for col in mapper.primary_key]  # pyright: ignore[reportOptionalMemberAccess]
+        pk_names = [
+            mapper.get_property_by_column(col).key for col in mapper.primary_key
+        ]  # pyright: ignore[reportOptionalMemberAccess]
 
         for row in rows:
             missing = [name for name in pk_names if name not in row]

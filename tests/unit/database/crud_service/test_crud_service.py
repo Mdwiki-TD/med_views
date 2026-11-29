@@ -91,7 +91,7 @@ class TestCRUDServiceReads:
             ]
         )
         session.commit()
-        results = crud.list(filters={"lang": "en"})
+        results = crud.list_all(filters={"lang": "en"})
         assert len(results) == 2
 
     def test_list_with_limit(self, session):
@@ -104,7 +104,7 @@ class TestCRUDServiceReads:
             ]
         )
         session.commit()
-        results = crud.list(limit=2)
+        results = crud.list_all(limit=2)
         assert len(results) == 2
 
     def test_delete_by(self, session):
