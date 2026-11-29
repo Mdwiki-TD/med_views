@@ -14,16 +14,15 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ...exceptions import RecordNotFoundError
-from ..models.base import BaseModel
+from ....exceptions import RecordNotFoundError
+from ...models.base import BaseModel
 
 logger = logging.getLogger(__name__)
 
-ModelT = TypeVar("ModelT", bound=BaseModel)
 PKT = TypeVar("PKT")  # primary key type, e.g. int, str, uuid.UUID
 
 
-class CRUDService[ModelT]:
+class CRUDService[ModelT: BaseModel]:
     """
     Generic CRUD service wrapping a single SQLAlchemy model.
 
@@ -354,7 +353,9 @@ class CRUDService[ModelT]:
             return 0
 
         mapper = inspect(self.model)
-        pk_names = [mapper.get_property_by_column(col).key for col in mapper.primary_key]  # pyright: ignore[reportOptionalMemberAccess]
+        pk_names = [
+            mapper.get_property_by_column(col).key for col in mapper.primary_key
+        ]  # pyright: ignore[reportOptionalMemberAccess]
 
         for row in rows:
             missing = [name for name in pk_names if name not in row]
@@ -427,7 +428,7 @@ class CRUDService[ModelT]:
         else:
             raise NotImplementedError(f"bulk_upsert_do_nothing does not support dialect {self.dialect_name!r}")
 
-        return self._execute_upsert(stmt, [], commit=commit)
+        return self._execute_upsert(stmt, commit=commit)
 
     def bulk_upsert_do_update(
         self,
@@ -462,7 +463,7 @@ class CRUDService[ModelT]:
         if not items:
             return 0
 
-        if self.dialect_name not in ("sqlite", "mysql", "mariadb"):
+        if not (self._is_sqlite() or self._is_mysql()):
             raise NotImplementedError(f"bulk_upsert_do_update does not support dialect {self.dialect_name!r}")
 
         if self._is_sqlite() and not index_elements:
@@ -485,7 +486,7 @@ class CRUDService[ModelT]:
                 set_=sqlite_set,
             )
 
-        return self._execute_upsert(stmt, [], commit=commit)
+        return self._execute_upsert(stmt, commit=commit)
 
     def _prepare_upsert_rows(self, items: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
         """Copy the items and make sure they all share the same set of keys."""
@@ -512,9 +513,9 @@ class CRUDService[ModelT]:
                 raise ValueError(f"{self.model_name} has no column attribute {name!r}") from None
         return columns
 
-    def _execute_upsert(self, stmt: Any, rows: list[dict[str, Any]], *, commit: bool) -> int:
+    def _execute_upsert(self, stmt: Any, *, commit: bool) -> int:
         try:
-            result = self.session.execute(stmt, rows)
+            result = self.session.execute(stmt)
             if commit:
                 self.commit_or_rollback()
         except Exception as exc:

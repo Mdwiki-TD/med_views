@@ -29,7 +29,7 @@ from app.database.views_db.services.view_service import AgentType
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from app.config import Config
-from app.database.views_db.services import (
+from app.database.views_db.services import (  # noqa: F401
     DatabaseService,
     LanguageCountService,
     StatisticService,
@@ -55,10 +55,9 @@ class JsonImporter:
         self.db_service = DatabaseService.get_instance(self.config.database_url)
         self.db_service.initialize()
 
-        self.title_service = TitleService(self.db_service)
-        self.view_service = ViewService(self.db_service)
-        self.language_count_service = LanguageCountService(self.db_service)
-        self.statistic_service = StatisticService(self.db_service)
+        # Each method call on these runs in its own transaction
+        self.title_service = self.db_service.service(TitleService)
+        self.view_service = self.db_service.service(ViewService)
 
     def import_titles(self) -> None:
         """

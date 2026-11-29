@@ -7,7 +7,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Generator
 from contextlib import contextmanager
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
@@ -40,6 +40,31 @@ def _build_engine(database_url: str, **engine_kwargs: Any) -> Engine:
         logger.debug("SQLite pragma events configured")
 
     return engine
+
+
+class _SessionPerCall:
+    """
+    Proxy that runs every method call of a service in its own transactional session.
+
+    Each call opens a session, builds the service on it, runs the method, then
+    commits (or rolls back on error) and closes the session.
+    """
+
+    def __init__(self, db_service: DatabaseService, service_cls: type) -> None:
+        self._db_service = db_service
+        self._service_cls = service_cls
+
+    def __getattr__(self, name: str) -> Any:
+        # Resolve on the class so unknown names fail fast, without opening a session.
+        if name.startswith("_") or not callable(getattr(self._service_cls, name)):
+            raise AttributeError(name)
+
+        def call(*args: Any, **kwargs: Any) -> Any:
+            with self._db_service.use(self._service_cls) as service:
+                return getattr(service, name)(*args, **kwargs)
+
+        call.__name__ = name
+        return call
 
 
 class DatabaseService:
@@ -166,6 +191,18 @@ class DatabaseService:
         """
         with self.get_session() as session:
             yield service_cls(session)  # pyright: ignore[reportCallIssue]
+
+    def service[S](self, service_cls: type[S]) -> S:
+        """
+        Return a proxy of ``service_cls`` that uses a fresh transaction per method call.
+
+        Usage:
+            titles = db_service.service(TitleService)
+            titles.insert_titles("en", data)  # opens, commits and closes its own session
+
+        Use ``use()`` instead when several calls must share one transaction.
+        """
+        return cast(S, _SessionPerCall(self, service_cls))
 
 
 __all__ = [

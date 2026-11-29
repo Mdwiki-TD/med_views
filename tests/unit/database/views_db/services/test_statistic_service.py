@@ -14,7 +14,8 @@ from src.app.database.views_db.services.statistic_service import (
 @pytest.fixture
 def statistic_service(db_service):
     """Create an aggregation service for testing."""
-    return StatisticService(db_service)
+    with db_service.use(StatisticService) as service:
+        yield service
 
 
 class TestAggregationService:

@@ -14,13 +14,15 @@ from src.app.database.views_db.services import (
 
 @pytest.fixture
 def language_count_service(db_service):
-    return LanguageCountService(db_service)
+    with db_service.use(LanguageCountService) as service:
+        yield service
 
 
 @pytest.fixture
 def view_service(db_service):
     """Create a view service for testing."""
-    return ViewService(db_service)
+    with db_service.use(ViewService) as service:
+        yield service
 
 
 class TestLanguageCountService:
