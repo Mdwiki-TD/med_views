@@ -70,7 +70,7 @@ class TitleService(CRUDService[Title]):
 
             logger.debug("Inserted %d titles for %s", rowcount, lang)
 
-        logger.info("Inserted %d titles for %s", inserted_count, lang)
+        logger.debug("Inserted %d titles for %s", inserted_count, lang)
         return inserted_count
 
     def get_titles_for_language(self, lang: str) -> list[str]:

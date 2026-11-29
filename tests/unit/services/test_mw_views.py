@@ -70,9 +70,9 @@ def test_pageviews_client(monkeypatch: MonkeyPatch) -> None:
 
     client = PageviewsClient(user_agent="test-agent", parallelism=1)
 
-    # Test article_views
+    # Test fetch_article_views
     # Use dates that match the mock data
-    results = client.article_views("en.wikipedia", ["Test Article"], start="2023010100", end="2023010100")
+    results = client.fetch_article_views("en.wikipedia", ["Test Article"], start="2023010100", end="2023010100")
 
     # Verify results
     expected_date = datetime(2023, 1, 1, 0)

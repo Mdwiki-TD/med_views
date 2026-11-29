@@ -21,7 +21,7 @@ class TestViewsFetcher:
         }
 
         fetcher = ViewsFetcher(pageviews_client=mock_client)
-        result = fetcher.article_views("en", ["Cancer", "Diabetes"], 2024)
+        result = fetcher.fetch_views("en", ["Cancer", "Diabetes"], 2024)
 
         assert result == {"Cancer": 1000, "Diabetes": 500}
 
@@ -44,7 +44,7 @@ class TestViewsFetcher:
         mock_client.article_views_new.return_value = {}
 
         fetcher = ViewsFetcher(pageviews_client=mock_client)
-        fetcher.article_views("be-x-old", ["Test"], 2024)
+        fetcher.fetch_views("be-x-old", ["Test"], 2024)
 
         # Check that the project was mapped correctly
         call_args = mock_client.article_views_new.call_args
@@ -65,7 +65,7 @@ class TestViewsFetcher:
     def test_get_view_file(self):
         """Test computing view file path."""
         with tempfile.TemporaryDirectory() as tmpdir:
-            fetcher = ViewsFetcher(raw_views_by_year_all_agents=Path(tmpdir))
+            fetcher = ViewsFetcher(raw_views_path=Path(tmpdir))
             result = fetcher.get_view_file("en", 2024)
 
             expected_dir = Path(tmpdir) / "2024"

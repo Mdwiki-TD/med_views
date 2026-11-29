@@ -91,7 +91,7 @@ class ViewService(CRUDService[View]):
 
             logger.debug("Inserted %d views for %s/%s", rowcount, lang, year)
 
-        logger.info("Inserted %d views for %s/%s (%s)", inserted_count, lang, year, agent_type)
+        logger.debug("Inserted %d views for %s/%s (%s)", inserted_count, lang, year, agent_type)
         return inserted_count
 
     def get_views_for_language_year(

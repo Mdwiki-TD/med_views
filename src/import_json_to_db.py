@@ -75,7 +75,8 @@ class JsonImporter:
 
         self.titles_dir = self.config.paths.titles
         self.update_med_views_dir = self.config.paths.update_med_views
-        self.raw_views_path = self.config.paths.raw_views_by_year_all_agents
+
+        self.allagent_views_path = self.update_med_views_dir / "views_by_year_all_agents"
         self.useragent_views_path = self.update_med_views_dir / "views_by_year_users_agents"
 
     def import_titles(self) -> None:
@@ -119,14 +120,14 @@ class JsonImporter:
         """
         Import views from the appropriate directory based on agent_type.
 
-        - all_agents: reads from dumps/raw_views_by_year_all_agents/<year>/<lang>.json
+        - all_agents: reads from update_med_views/views_by_year_all_agents/<year>/<lang>.json
         - users_agents: reads from update_med_views/views_by_year_users_agents/<year>/<lang>.json
 
         Parameters:
             agent_type: Type of agent data ('all_agents' or 'users_agents').
         """
 
-        views_dir = self.useragent_views_path if agent_type == "users_agents" else self.raw_views_path
+        views_dir = self.useragent_views_path if agent_type == "users_agents" else self.allagent_views_path
 
         if not views_dir.exists():
             logger.warning("Views directory does not exist: %s", views_dir)
