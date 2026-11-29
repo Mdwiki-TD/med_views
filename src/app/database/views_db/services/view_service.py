@@ -12,8 +12,8 @@ from typing import Literal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ..crud_service import CRUDService
 from ..models import View
-from .crud_service import CRUDService
 
 logger = logging.getLogger(__name__)
 

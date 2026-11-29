@@ -15,8 +15,8 @@ from sqlalchemy import Integer, String, create_engine, select
 from sqlalchemy.dialects import mysql, sqlite
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
+from src.app.database.views_db.crud_service import CRUDService
 from src.app.database.views_db.models import BaseModel, Statistic, Title, View
-from src.app.database.views_db.services.crud_service import CRUDService
 
 # ---------------------------------------------------------------------------
 # Test model and service

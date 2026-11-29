@@ -12,8 +12,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..crud_service import CRUDService
 from ..models import Statistic
-from .crud_service import CRUDService
 
 logger = logging.getLogger(__name__)
 

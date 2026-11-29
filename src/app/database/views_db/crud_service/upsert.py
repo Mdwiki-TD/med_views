@@ -13,7 +13,7 @@ from sqlalchemy.dialects.mysql import insert as mysql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 
-from ...models.base import BaseModel
+from ..models.base import BaseModel
 from .helper import CRUDServiceHelper
 
 logger = logging.getLogger(__name__)

@@ -9,8 +9,8 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from src.app.database.views_db.crud_service import CRUDService
 from src.app.database.views_db.models import LanguageCount, Title
-from src.app.database.views_db.services.crud_service import CRUDService
 
 
 def load_crud(session, _model: type):
