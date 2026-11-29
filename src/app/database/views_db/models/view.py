@@ -4,10 +4,10 @@ View model for storing article view counts (corrected).
 
 from __future__ import annotations
 
-from sqlalchemy import Index, Integer, String, Text
+from sqlalchemy import Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from ..db import BaseModel
+from .base import BaseModel
 
 
 class View(BaseModel):
@@ -22,16 +22,13 @@ class View(BaseModel):
 
     # Composite primary key
     lang: Mapped[str] = mapped_column(String(20), primary_key=True)
-    title: Mapped[str] = mapped_column(Text, primary_key=True)
+    title: Mapped[str] = mapped_column(String(255), primary_key=True)
     year: Mapped[int] = mapped_column(Integer, primary_key=True)
     agent_type: Mapped[str] = mapped_column(String(20), primary_key=True)
     views: Mapped[int] = mapped_column(Integer, nullable=False)
 
     # Index for paginated queries: WHERE lang=? AND year=? AND agent_type=? ORDER BY views DESC
-    __table_args__ = (
-        Index("idx_views_lang_year_agent_views", "lang", "year", "agent_type", "views"),
-        {"sqlite_with_rowid": False},
-    )
+    __table_args__ = (Index("idx_views_lang_year_agent_views", "lang", "year", "agent_type", "views"),)
 
     def __repr__(self) -> str:
         return (

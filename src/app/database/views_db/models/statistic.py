@@ -7,7 +7,7 @@ from __future__ import annotations
 from sqlalchemy import Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from ..db import BaseModel
+from .base import BaseModel
 
 
 class Statistic(BaseModel):
@@ -36,7 +36,7 @@ class Statistic(BaseModel):
     hash_count: Mapped[int] = mapped_column(Integer, nullable=False)
     total_views: Mapped[int] = mapped_column(Integer, nullable=False)
 
-    __table_args__ = {"sqlite_with_rowid": False}
+    __table_args__: tuple | dict = ()
 
     def __repr__(self) -> str:
         return (

@@ -30,8 +30,9 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from app.config import Config
 from app.database.views_db.services import (
-    AggregationService,
     DatabaseService,
+    LanguageCountService,
+    StatisticService,
     TitleService,
     ViewService,
 )
@@ -56,7 +57,8 @@ class JsonImporter:
 
         self.title_service = TitleService(self.db_service)
         self.view_service = ViewService(self.db_service)
-        self.aggregation_service = AggregationService(self.db_service)
+        self.language_count_service = LanguageCountService(self.db_service)
+        self.statistic_service = StatisticService(self.db_service)
 
     def import_titles(self) -> None:
         """

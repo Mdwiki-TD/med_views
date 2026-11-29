@@ -1,5 +1,6 @@
 """
 View service for CRUD operations on article views (corrected).
+Uses CRUDService for read/delete operations and dialect-agnostic bulk upsert.
 """
 
 from __future__ import annotations
@@ -7,15 +8,21 @@ from __future__ import annotations
 import logging
 from typing import Literal
 
-from sqlalchemy import delete, func, select
-from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy import func, select
 
 from ..models import View
+from .crud_service import CRUDService
 from .database_service import DatabaseService
 
 logger = logging.getLogger(__name__)
 
 AgentType = Literal["all_agents", "users_agents"]
+
+
+class ViewCRUD(CRUDService[View]):
+    """CRUD operations bound to the View model."""
+
+    model = View
 
 
 class ViewService:
@@ -24,7 +31,10 @@ class ViewService:
 
     Provides methods for inserting, querying, and managing view counts
     for both agent types using a single View table.
+    Delegates to ViewCRUD for standard operations.
     """
+
+    model = View
 
     def __init__(self, db_service: DatabaseService | None = None) -> None:
         """
@@ -46,7 +56,7 @@ class ViewService:
         """
         Insert view counts for a language and year in bulk.
 
-        Uses SQLite-specific upsert to handle duplicates.
+        Uses dialect-agnostic upsert (works on SQLite and MySQL/MariaDB).
 
         Parameters:
             lang: Language code.
@@ -64,6 +74,7 @@ class ViewService:
         inserted_count = 0
 
         with self.db_service.get_session() as session:
+            crud = ViewCRUD(session)
             # Process in chunks
             items = list(views_data.items())
             for i in range(0, len(items), chunk_size):
@@ -81,15 +92,12 @@ class ViewService:
                     for title, views in chunk
                 ]
 
-                # Use SQLite-specific upsert
-                stmt = insert(View).values(data)
-                stmt = stmt.on_conflict_do_update(
+                # Dialect-agnostic bulk upsert (SQLite + MySQL)
+                rowcount = crud.bulk_upsert_do_update(
+                    data,
                     index_elements=["lang", "title", "year", "agent_type"],
-                    set_={"views": stmt.excluded.views},
+                    update_columns=["views"],
                 )
-
-                result = session.execute(stmt)
-                rowcount = result.rowcount  # pyright: ignore[reportAttributeAccessIssue]
                 inserted_count += rowcount
 
                 logger.debug("Inserted %d views for %s/%s", rowcount, lang, year)
@@ -192,13 +200,8 @@ class ViewService:
             int: Number of records deleted.
         """
         with self.db_service.get_session() as session:
-            stmt = delete(View).where(
-                View.lang == lang,
-                View.year == year,
-                View.agent_type == agent_type,
-            )
-            result = session.execute(stmt)
-            deleted_count = result.rowcount  # pyright: ignore[reportAttributeAccessIssue]
+            crud = ViewCRUD(session)
+            deleted_count = crud.delete_by(lang=lang, year=year, agent_type=agent_type)
             logger.info("Deleted %d views for %s/%s (%s)", deleted_count, lang, year, agent_type)
             return deleted_count
 
