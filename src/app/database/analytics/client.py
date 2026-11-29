@@ -18,6 +18,7 @@ class WikiReplicaDB(WikiReplicaBaseDB):
         self,
         wiki_identifier: str,
         maps: WikiReplicaMaps | None = None,
+        config: Config | None = None,
         safe_load: bool = False,
     ) -> None:
         self.maps = maps or WikiReplicaMaps.get_instance()
@@ -43,7 +44,7 @@ class WikiReplicaDB(WikiReplicaBaseDB):
 
         logger.info("Resolved wiki '%s' -> dbname='%s', host='%s'", wiki_identifier, dbname, host)
 
-        config = Config.get_instance()
+        config = config or Config.get_instance()
 
         super().__init__(
             dbname=f"{dbname}_p",

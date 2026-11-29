@@ -20,7 +20,7 @@ def tmp_paths(tmp_path):
     dump_dir.mkdir()
     titles_dir = dump_dir / "titles"
     titles_dir.mkdir()
-    views_by_year_dir = dump_dir / "views_by_year"
+    views_by_year_dir = dump_dir / "raw_views_by_year_all_agents"
     views_by_year_dir.mkdir()
     return {
         "root": tmp_path,
@@ -35,6 +35,7 @@ def mock_deps(tmp_paths):
     """Create mock dependencies for the pipeline."""
     mock_views_fetcher = MagicMock()
 
+    # Create year subdirectory when get_view_file is called
     def get_view_file_with_mkdir(lang, year):
         year_dir = tmp_paths["views_by_year_dir"] / str(year)
         year_dir.mkdir(exist_ok=True)
@@ -68,15 +69,13 @@ class TestMultiYearViewsPipelineInit:
 
     def test_init_with_default_dependencies(self):
         """Test initialization creates default dependencies."""
-        with patch("src.app.all_years.run.Config") as mock_config:
-            mock_config.get_instance.return_value.paths.dump_dir_path = Path("/tmp/test")
-            pipeline = MultiYearViewsPipeline()
-            assert pipeline.views_fetcher is not None
-            assert pipeline.dump_manager is not None
-            assert pipeline.views_service is not None
-            assert pipeline.stats_service is not None
-            assert pipeline.titles_loader is not None
-            assert pipeline.empty_data_all == {}
+        pipeline = MultiYearViewsPipeline(dump_dir_path=Path("/tmp/test"))
+        assert pipeline.views_fetcher is not None
+        assert pipeline.dump_manager is not None
+        assert pipeline.views_service is not None
+        assert pipeline.stats_service is not None
+        assert pipeline.titles_loader is not None
+        assert pipeline.empty_data_all == {}
 
     def test_init_with_injected_dependencies(self, mock_deps, tmp_paths):
         """Test initialization uses injected dependencies."""
@@ -107,22 +106,21 @@ class TestGetLanguagesArticlesCounts:
         """Test fallback to SQL when not in local mode and no cached data."""
         mock_deps["dump_manager"].load_languages_counts.return_value = {}
 
+        mock_repo = MagicMock()
+        mock_repo.get_language_article_counts_sql.return_value = {"en": 200}
+
         pipeline = MultiYearViewsPipeline(
             views_fetcher=mock_deps["views_fetcher"],
             dump_manager=mock_deps["dump_manager"],
             local=False,
             dump_dir_path=tmp_paths["dump_dir"],
+            titles_repo=mock_repo,
         )
 
-        with patch("src.app.all_years.run.MedicalTitlesRepository") as mock_repo_cls:
-            mock_repo = MagicMock()
-            mock_repo.get_language_article_counts_sql.return_value = {"en": 200}
-            mock_repo_cls.return_value = mock_repo
+        result = pipeline.get_languages_articles_counts()
 
-            result = pipeline.get_languages_articles_counts()
-
-            assert result == {"en": 200}
-            mock_repo.get_language_article_counts_sql.assert_called_once()
+        assert result == {"en": 200}
+        mock_repo.get_language_article_counts_sql.assert_called_once()
 
     def test_falls_back_to_count_languages_in_json_when_local(self, pipeline, mock_deps):
         """Test fallback to counting JSON files in local mode."""
@@ -417,6 +415,8 @@ class TestStart:
             call_args = mock_make.call_args
             # make_views is called with all keyword arguments
             languages = call_args.kwargs.get("languages") or {}
+            assert isinstance(languages, dict)
+
             # Should be sorted ascending by count
             assert list(languages.keys()) == ["de", "fr", "en"]
 

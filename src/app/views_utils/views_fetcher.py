@@ -22,11 +22,11 @@ class ViewsFetcher:
     def __init__(
         self,
         pageviews_client: PageviewsClient | None = None,
-        dump_dir_views_by_year_path: Path | None = None,
+        raw_views_by_year_all_agents: Path | None = None,
     ) -> None:
         """Initialize the ViewsFetcher."""
-        self.dump_dir_views_by_year_path = (
-            dump_dir_views_by_year_path or Config.get_instance().paths.dump_dir_views_by_year_path
+        self.raw_views_by_year_all_agents = (
+            raw_views_by_year_all_agents or Config.get_instance().paths.raw_views_by_year_all_agents
         )
 
         self._client = pageviews_client or PageviewsClient(
@@ -103,7 +103,7 @@ class ViewsFetcher:
         Returns:
             pathlib.Path: Path to the "{lang}.json" file inside the year directory.
         """
-        dir_v = self.dump_dir_views_by_year_path / str(year)
+        dir_v = self.raw_views_by_year_all_agents / str(year)
 
         if not dir_v.exists():
             dir_v.mkdir(parents=True)

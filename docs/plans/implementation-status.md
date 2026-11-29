@@ -192,7 +192,7 @@ Phase A (Research and Design) is **complete** with all corrections applied. Phas
 
 | Module | Files Read | Reason |
 |--------|-----------|--------|
-| `report_generator.py` | `dumps/views_by_year/<year>/<lang>.json` | Read-only module; generates wiki reports; will be updated separately |
+| `report_generator.py` | `dumps/raw_views_by_year_all_agents/<year>/<lang>.json` | Read-only module; generates wiki reports; will be updated separately |
 
 ### Utility Modules
 

@@ -11,8 +11,8 @@ import logging
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ..crud_service import CRUDService
 from ..models import Title
-from .crud_service import CRUDService
 
 logger = logging.getLogger(__name__)
 

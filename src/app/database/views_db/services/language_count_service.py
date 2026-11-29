@@ -12,8 +12,8 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ..crud_service import CRUDService
 from ..models import LanguageCount, View
-from .crud_service import CRUDService
 from .view_service import AgentType
 
 logger = logging.getLogger(__name__)

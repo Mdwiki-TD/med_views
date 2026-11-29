@@ -238,7 +238,7 @@
 ## Readers of Old JSON Files Not Converted
 
 ### Out of Scope (Read-Only)
-- `report_generator.py`: Reads `dumps/views_by_year/<year>/<lang>.json`
+- `report_generator.py`: Reads `dumps/raw_views_by_year_all_agents/<year>/<lang>.json`
   - Generates wiki reports and uploads to MDWiki
   - Will be updated separately when read-side is built
 

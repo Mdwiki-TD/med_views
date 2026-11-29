@@ -9,8 +9,8 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from src.app.database.views_db.crud_service import CRUDService
 from src.app.database.views_db.models import LanguageCount, Title
-from src.app.database.views_db.services.crud_service import CRUDService
 
 
 def load_crud(session, _model: type):
@@ -91,7 +91,7 @@ class TestCRUDServiceReads:
             ]
         )
         session.commit()
-        results = crud.list(filters={"lang": "en"})
+        results = crud.list_all(filters={"lang": "en"})
         assert len(results) == 2
 
     def test_list_with_limit(self, session):
@@ -104,7 +104,7 @@ class TestCRUDServiceReads:
             ]
         )
         session.commit()
-        results = crud.list(limit=2)
+        results = crud.list_all(limit=2)
         assert len(results) == 2
 
     def test_delete_by(self, session):
