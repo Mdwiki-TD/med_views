@@ -6,3 +6,4 @@ _works_files/**
 !_works_files/*.md
 /src/app/database/tools
 .coverage
+toolforge/shs/deploy_repo.sh
