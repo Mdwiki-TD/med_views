@@ -70,8 +70,15 @@ class ViewsDataPaths:
         │           └── ar.json, ..., en.json
         │
         └── update_med_views (Used by frontend API)
-            ├── languages_titles_counts.json               #
+            ├── languages_titles_counts.json
             ├── views_by_year_all_agents
+            │   ├── all_years_languages_counts.json
+            │   │   {
+            │   │       "total_views_by_year": { "2016": 4991875961, "2025": 2758251902 },
+            │   │       "langs": {
+            │   │           "ab": { "lang": "ab", "total_years_views": 6415, "views_by_year": { "2016": 0, "2025": 929 } }
+            │   │       }
+            │   │   }
             │   ├── 2016, ..., 2025
             │   │   └── ar.json, ..., en.json
             │   │
@@ -79,6 +86,13 @@ class ViewsDataPaths:
             │   └── 2025_languages_counts.json
             │
             └── views_by_year_users_agents
+            │   ├── all_years_languages_counts.json
+            │   │   {
+            │   │       "total_views_by_year": { "2016": 4991875961, "2025": 2758251902 },
+            │   │       "langs": {
+            │   │           "ab": { "lang": "ab", "total_years_views": 6415, "views_by_year": { "2016": 0, "2025": 929 } }
+            │   │       }
+            │   │   }
                 ├── 2016, ..., 2025
                 │   └── ar.json, ..., en.json
                 │
