@@ -28,8 +28,8 @@ $MED_VIEWS_PATH (default: ~data/views/)
         │
         ├── views_by_year_all_agents
         │   ├── 2016, ..., 2025
-        │   │   └── ar.json, ..., en.json
-        │   │
+        #   └── ar.json, ..., en.json
+        #
         │   ├── 2016_languages_counts.json
         │   └── 2025_languages_counts.json
         │
@@ -57,15 +57,40 @@ def dump_languages_views_counts(
     output_dir.mkdir(parents=True, exist_ok=True)
     years_data: dict[str, dict[str, int]] = {}
 
+    all_years_languages_counts_path = output_dir / "all_years_languages_counts.json"
+    all_years_data = {
+        "total_views_by_year": {},
+        "langs": {},
+    }
+    # write all_years_languages_counts.json file with format:
+    #   {
+    #       "total_views_by_year": { "2016": 4991875961, "2025": 2758251902 },
+    #       "langs": {
+    #           "ab": { "lang": "ab", "total_years_views": 6415, "views_by_year": { "2016": 0, "2025": 929 } }
+    #       }
+    #   }
     for lang, years in languages_counts_by_year.items():
+        all_years_data["langs"][lang] = {
+            "lang": lang,
+            "total_years_views": sum(years.values()),
+            "views_by_year": years,
+        }
         for year, count in years.items():
+            all_years_data["total_views_by_year"].setdefault(year, 0)
+            all_years_data["total_views_by_year"][year] += count
+
             years_data.setdefault(year, {})[lang] = count
+
+    with open(all_years_languages_counts_path, "w", encoding="utf-8") as f:
+        json.dump(all_years_data, f, ensure_ascii=False, indent=4)
 
     for year, lang_counts in years_data.items():
         sorted_counts = dict(sorted(lang_counts.items(), key=lambda item: item[1], reverse=True))
         year_file = output_dir / f"{year}_languages_counts.json"
+
         with open(year_file, "w", encoding="utf-8") as f:
             json.dump(sorted_counts, f, ensure_ascii=False, indent=4)
+
         print(f"Dumped year data to {year_file}")
 
 
