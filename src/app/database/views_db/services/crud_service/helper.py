@@ -5,6 +5,7 @@ Shared helpers for the CRUD service classes (dialect detection, small validators
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -26,6 +27,14 @@ class CRUDServiceHelper:
     # ------------------------------------------------------------------
     # Validation
     # ------------------------------------------------------------------
+
+    @staticmethod
+    def _utc_now(replace_tzinfo: bool = True) -> datetime:
+        """Naive UTC now, comparable with the DB's naive timestamps."""
+        now = datetime.now(UTC)
+        if replace_tzinfo:
+            now = now.replace(tzinfo=None)
+        return now
 
     @staticmethod
     def validate_or_raise(_match_empty: bool = True, **kwargs) -> None:

@@ -20,8 +20,8 @@ import pytest
 from sqlalchemy import Select, select, text
 from sqlalchemy.exc import IntegrityError, InvalidRequestError, OperationalError
 
-from src.app.database.views_db.crud_service import CRUDService
-from src.app.database.views_db.crud_service.service import RecordNotFoundError
+from src.app.database.views_db.services.crud_service import CRUDService
+from src.app.database.views_db.services.crud_service.service import RecordNotFoundError
 
 
 def _seed(service, *skus, **fields):

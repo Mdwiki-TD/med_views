@@ -13,8 +13,8 @@ from sqlalchemy import Select, delete, func, inspect, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, scoped_session
 
-from ...exceptions import RecordNotFoundError
-from ..models.base import BaseModel
+from ....exceptions import RecordNotFoundError
+from ...models.base import BaseModel
 from .upsert import CRUDUpsertService
 
 logger = logging.getLogger(__name__)

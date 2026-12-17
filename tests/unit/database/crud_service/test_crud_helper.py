@@ -7,7 +7,7 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import text
 
-from src.app.database.views_db.crud_service import CRUDService, CRUDServiceHelper
+from src.app.database.views_db.services.crud_service import CRUDService, CRUDServiceHelper
 
 
 def _helper(session) -> CRUDServiceHelper:

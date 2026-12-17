@@ -16,7 +16,7 @@ import pytest
 from sqlalchemy import Integer, String, create_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
-from src.app.database.views_db.crud_service import CRUDService
+from src.app.database.views_db.services.crud_service import CRUDService
 
 # ---------------------------------------------------------------------------
 # Test models (private declarative base -> no clash with project tables)

@@ -8,14 +8,14 @@ from __future__ import annotations
 
 import pytest
 
-from src.app.database.views_db.crud_service import (
+from src.app.database.views_db.services.crud_service import (
     CRUDService,
     CRUDServiceHelper,
     CRUDUpsertService,
 )
-from src.app.database.views_db.crud_service import helper as helper_mod
-from src.app.database.views_db.crud_service import service as service_mod
-from src.app.database.views_db.crud_service import upsert as upsert_mod
+from src.app.database.views_db.services.crud_service import helper as helper_mod
+from src.app.database.views_db.services.crud_service import service as service_mod
+from src.app.database.views_db.services.crud_service import upsert as upsert_mod
 
 HELPER_MEMBERS = [
     "validate_or_raise",
