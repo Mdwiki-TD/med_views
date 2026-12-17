@@ -4,6 +4,7 @@ Tests for src.app.titles_loader module.
 
 import json
 from unittest.mock import MagicMock
+
 from src.app.titles_loader import TitlesLoader
 
 

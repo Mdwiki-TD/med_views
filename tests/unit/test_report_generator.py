@@ -24,8 +24,6 @@ class TestReportGenerator:
     def test_init_with_save_false(self, tmp_path):
         """Test initialization with save=False."""
 
-
-
         generator = ReportGenerator(dump_dir_path=tmp_path, save=False)
 
         assert generator.save is False
@@ -38,9 +36,6 @@ class TestReportGenerator:
         mock_dump_manager = MagicMock()
         mock_dump_manager.load_languages_counts.return_value = data
 
-
-
-
         generator = ReportGenerator(dump_dir_path=tmp_path, dump_manager=mock_dump_manager)
         result = generator.get_languages_articles_counts()
 
@@ -51,9 +46,6 @@ class TestReportGenerator:
         mock_dump_manager = MagicMock()
         mock_dump_manager.load_languages_counts.return_value = {}
         mock_dump_manager.count_languages_in_json.return_value = {"en": 100, "de": 50}
-
-
-
 
         generator = ReportGenerator(dump_dir_path=tmp_path, dump_manager=mock_dump_manager)
         result = generator.get_languages_articles_counts()
@@ -102,9 +94,6 @@ class TestReportGenerator:
         mock_views_fetcher = MagicMock()
         mock_views_fetcher.get_view_file.return_value = tmp_path / "en.json"
 
-
-
-
         generator = ReportGenerator(
             dump_dir_path=tmp_path,
             dump_manager=mock_dump_manager,
@@ -122,7 +111,6 @@ class TestReportGenerator:
         mock_views_fetcher = MagicMock()
         mock_views_fetcher.get_view_file.return_value = tmp_path / "en.json"
 
-
         generator = ReportGenerator(
             dump_dir_path=tmp_path,
             dump_manager=mock_dump_manager,
@@ -136,7 +124,6 @@ class TestReportGenerator:
         """Test make_views_local iterates through languages."""
         mock_views_fetcher = MagicMock()
 
-
         generator = ReportGenerator(dump_dir_path=tmp_path, views_fetcher=mock_views_fetcher)
         generator.fetch_language_statistics = MagicMock(side_effect=[100, 200, 0])
 
@@ -148,8 +135,6 @@ class TestReportGenerator:
     def test_make_views_local_with_limit(self, tmp_path):
         """Test make_views_local respects limit."""
         mock_views_fetcher = MagicMock()
-
-
 
         generator = ReportGenerator(dump_dir_path=tmp_path, views_fetcher=mock_views_fetcher)
         generator.fetch_language_statistics = MagicMock(return_value=100)
@@ -164,7 +149,6 @@ class TestReportGenerator:
         mock_dump_manager = MagicMock()
         mock_dump_manager.load_languages_counts.return_value = {}
         mock_dump_manager.count_languages_in_json.return_value = {}
-
 
         generator = ReportGenerator(dump_dir_path=tmp_path, dump_manager=mock_dump_manager)
         result = generator.make_page_text(2024, limit=0)

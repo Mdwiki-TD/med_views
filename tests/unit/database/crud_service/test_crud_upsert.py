@@ -296,7 +296,9 @@ class TestBulkUpsertDoNothingStatements:
 
         assert "ON CONFLICT DO NOTHING" in _compile(session, sqlite.dialect())
 
-    @pytest.mark.xfail(strict=True, reason="TODO: items with different keys must raise ValueError (use _prepare_upsert_rows)")
+    @pytest.mark.xfail(
+        strict=True, reason="TODO: items with different keys must raise ValueError (use _prepare_upsert_rows)"
+    )
     def test_items_with_different_keys_are_rejected(self, crud_models, make_mock_session):
         service = crud_models.PairService(make_mock_session("sqlite"))
         rows = [
@@ -504,7 +506,9 @@ class TestBulkUpsertDoUpdateStatements:
         with pytest.raises(ValueError, match="has no column attribute"):
             service.bulk_upsert_do_update(DATA, index_elements=KEYS, update_columns=["does_not_exist"])
 
-    @pytest.mark.xfail(strict=True, reason="TODO: items with different keys must raise ValueError (use _prepare_upsert_rows)")
+    @pytest.mark.xfail(
+        strict=True, reason="TODO: items with different keys must raise ValueError (use _prepare_upsert_rows)"
+    )
     def test_items_with_different_keys_are_rejected(self, crud_models, make_mock_session):
         service = crud_models.PairService(make_mock_session("sqlite"))
         rows = [

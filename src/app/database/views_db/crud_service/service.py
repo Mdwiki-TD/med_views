@@ -8,15 +8,18 @@ import logging
 from collections.abc import Iterable, Sequence
 from typing import Any, TypeVar
 
+from flask_sqlalchemy import session
 from sqlalchemy import Select, delete, func, inspect, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, scoped_session
 
 from ...exceptions import RecordNotFoundError
 from ..models.base import BaseModel
 from .upsert import CRUDUpsertService
 
 logger = logging.getLogger(__name__)
+
+SESSION_VAR = Session | scoped_session[session.Session]
 
 PKT = TypeVar("PKT")  # primary key type, e.g. int, str, uuid.UUID
 
@@ -34,15 +37,9 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService[ModelT]):
             model = AdminUserRecord
     """
 
-    # NOTE: The old docstring claimed the model is "resolved automatically from the generic
-    #       argument", but the code never does that: subclasses must set `model` themselves.
-    #       Either implement it (e.g. in `__init_subclass__` using `__orig_bases__`) or keep
-    #       the docstring as above. Also the old example used two type args (`[AdminUserRecord, int]`)
-    #       while the class only takes one.
-
     model: type[ModelT]
 
-    def __init__(self, session: Session | Any) -> None:
+    def __init__(self, session: SESSION_VAR) -> None:
         self.session = session
 
         if getattr(self, "model", None) is None:
@@ -53,9 +50,6 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService[ModelT]):
     # ------------------------------------------------------------------ #
     # Read
     # ------------------------------------------------------------------ #
-
-    def get(self, pk: PKT) -> ModelT | None:  # pyright: ignore[reportInvalidTypeVarUse]
-        return self.get_record_by_id(pk)
 
     def get_record_by_id(self, pk: PKT) -> ModelT | None:  # pyright: ignore[reportInvalidTypeVarUse]
         """Fetch a single row by primary key, or None if it doesn't exist.
@@ -220,7 +214,7 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService[ModelT]):
             return self.update(instance, **fields), False
         return self.create(**fields), True
 
-    def delete(self, pk: PKT) -> bool:  # pyright: ignore[reportInvalidTypeVarUse]
+    def delete_by_id(self, pk: PKT) -> bool:  # pyright: ignore[reportInvalidTypeVarUse]
         """Delete a record by primary key.
 
         Args:
@@ -305,9 +299,7 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService[ModelT]):
             return 0
 
         mapper = inspect(self.model)
-        pk_names = [
-            mapper.get_property_by_column(col).key for col in mapper.primary_key
-        ]  # pyright: ignore[reportOptionalMemberAccess]
+        pk_names = [mapper.get_property_by_column(col).key for col in mapper.primary_key]  # pyright: ignore[reportOptionalMemberAccess]
 
         for row in rows:
             missing = [name for name in pk_names if name not in row]

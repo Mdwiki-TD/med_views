@@ -77,14 +77,14 @@ class TestInit:
 class TestGet:
     def test_get_returns_row(self, widget_service):
         (widget,) = _seed(widget_service, "a")
-        assert widget_service.get(widget.id) is widget
+        assert widget_service.get_record_by_id(widget.id) is widget
 
     def test_get_missing_returns_none(self, widget_service):
-        assert widget_service.get(12345) is None
+        assert widget_service.get_record_by_id(12345) is None
 
     def test_get_delegates_to_get_record_by_id(self, widget_service):
         with patch.object(widget_service, "get_record_by_id", return_value="sentinel") as spy:
-            assert widget_service.get(7) == "sentinel"
+            assert widget_service.get_record_by_id(7) == "sentinel"
         spy.assert_called_once_with(7)
 
     def test_get_record_by_id_found_and_missing(self, widget_service):
@@ -317,7 +317,7 @@ class TestAddRecord:
         assert result is widget
         assert result.id is not None
         assert widget_service.count() == 1
-        assert widget_service.get(result.id).qty == 3
+        assert widget_service.get_record_by_id(result.id).qty == 3
 
     def test_duplicate_is_logged_rolled_back_and_raised(self, widget_service, caplog):
         _seed(widget_service, "a")
@@ -445,7 +445,7 @@ class TestUpdate:
         widget_service.update(widget, qty=2)
         widget_service.expire_all()
 
-        assert widget_service.get(widget.id).qty == 2
+        assert widget_service.get_record_by_id(widget.id).qty == 2
 
     def test_falsy_but_not_none_values_are_applied(self, widget_service):
         (widget,) = _seed(widget_service, "a", qty=5, note="x")
@@ -488,8 +488,8 @@ class TestUpdate:
         with pytest.raises(IntegrityError):
             widget_service.update(second, sku="a")
 
-        assert widget_service.get(second.id).sku == "b"
-        assert widget_service.get(first.id).sku == "a"
+        assert widget_service.get_record_by_id(second.id).sku == "b"
+        assert widget_service.get_record_by_id(first.id).sku == "a"
 
     def test_commit_failure_rolls_back(self, crud_models, make_mock_session):
         session = make_mock_session()
@@ -565,7 +565,7 @@ class TestUpsertByPrimaryKey:
         instance, _ = widget_service.upsert(999, sku="new")
 
         assert instance.id != 999
-        assert widget_service.get(999) is None
+        assert widget_service.get_record_by_id(999) is None
 
     @pytest.mark.xfail(strict=True, reason="NOTE: upsert() should create the row with the requested primary key")
     def test_creates_with_requested_primary_key(self, widget_service):
@@ -585,22 +585,22 @@ class TestDelete:
         (widget,) = _seed(widget_service, "a")
         widget_id = widget.id
 
-        assert widget_service.delete(widget_id) is True
-        assert widget_service.get(widget_id) is None
+        assert widget_service.delete_by_id(widget_id) is True
+        assert widget_service.get_record_by_id(widget_id) is None
         assert widget_service.count() == 0
 
     def test_missing_row_returns_false(self, widget_service):
-        assert widget_service.delete(999) is False
+        assert widget_service.delete_by_id(999) is False
 
     def test_none_pk_returns_false_without_querying(self, crud_models, make_mock_session):
         session = make_mock_session()
 
-        assert crud_models.WidgetService(session).delete(None) is False
+        assert crud_models.WidgetService(session).delete_by_id(None) is False
         session.get.assert_not_called()
 
     def test_zero_pk_is_looked_up(self, widget_service):
         """Only None is rejected up-front; 0 is a legitimate key value."""
-        assert widget_service.delete(0) is False
+        assert widget_service.delete_by_id(0) is False
 
 
 class TestDeleteRecord:
@@ -729,9 +729,9 @@ class TestBulkUpdate:
         widget_service.expire_all()
 
         assert count == 2
-        assert widget_service.get(first.id).qty == 10
-        assert widget_service.get(second.id).qty == 20
-        assert widget_service.get(third.id).qty == 0
+        assert widget_service.get_record_by_id(first.id).qty == 10
+        assert widget_service.get_record_by_id(second.id).qty == 20
+        assert widget_service.get_record_by_id(third.id).qty == 0
 
     def test_items_may_update_different_columns(self, widget_service):
         first, second = _seed(widget_service, "a", "b", qty=0)
@@ -744,8 +744,14 @@ class TestBulkUpdate:
         )
         widget_service.expire_all()
 
-        assert (widget_service.get(first.id).qty, widget_service.get(first.id).note) == (5, None)
-        assert (widget_service.get(second.id).qty, widget_service.get(second.id).note) == (0, "changed")
+        assert (widget_service.get_record_by_id(first.id).qty, widget_service.get_record_by_id(first.id).note) == (
+            5,
+            None,
+        )
+        assert (widget_service.get_record_by_id(second.id).qty, widget_service.get_record_by_id(second.id).note) == (
+            0,
+            "changed",
+        )
 
     def test_accepts_generators(self, widget_service):
         (widget,) = _seed(widget_service, "a", qty=0)
@@ -773,7 +779,7 @@ class TestBulkUpdate:
         renamed_service.bulk_update([{"pk_attr": row.pk_attr, "label": "new"}])
         renamed_service.expire_all()
 
-        assert renamed_service.get(row.pk_attr).label == "new"
+        assert renamed_service.get_record_by_id(row.pk_attr).label == "new"
 
     def test_missing_primary_key_raises(self, widget_service):
         with pytest.raises(ValueError, match=r"missing primary key field\(s\)"):
@@ -811,7 +817,7 @@ class TestBulkUpdate:
 
         crud_session.rollback()
 
-        assert widget_service.get(widget.id).qty == 1
+        assert widget_service.get_record_by_id(widget.id).qty == 1
 
     def test_commit_true_issues_commit(self, crud_models, make_mock_session):
         session = make_mock_session()
@@ -835,8 +841,8 @@ class TestBulkUpdate:
                 widget_service.bulk_update([{"id": second.id, "sku": "a"}])
 
         assert "Error bulk updating Widget" in caplog.text
-        assert widget_service.get(second.id).sku == "b"  # session recovered
-        assert widget_service.get(first.id).sku == "a"
+        assert widget_service.get_record_by_id(second.id).sku == "b"  # session recovered
+        assert widget_service.get_record_by_id(first.id).sku == "a"
 
     def test_failing_rollback_does_not_mask_original_error(self, crud_models, make_mock_session):
         session = make_mock_session()

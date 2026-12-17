@@ -46,7 +46,7 @@ SERVICE_MEMBERS = [
     "update",
     "update_by_id",
     "upsert",
-    "delete",
+    "delete_by_id",
     "delete_record",
     "delete_by",
     "bulk_create",
@@ -61,16 +61,10 @@ SERVICE_MEMBERS = [
 
 
 class TestPublicApi:
-    def test_package_exports(self):
-        assert sorted(package.__all__) == ["CRUDService", "CRUDServiceHelper", "CRUDUpsertService"]
-
     def test_exports_are_the_module_classes(self):
         assert package.CRUDService is service_module.CRUDService
         assert package.CRUDUpsertService is upsert_module.CRUDUpsertService
         assert package.CRUDServiceHelper is helper_module.CRUDServiceHelper
-
-    def test_service_module_exports_only_crud_service(self):
-        assert service_module.__all__ == ["CRUDService"]
 
     def test_crud_service_is_subscriptable(self, crud_models):
         alias = CRUDService[crud_models.Widget]

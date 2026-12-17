@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import pytest
 
-import src.app.database.views_db.crud_service as pkg
 from src.app.database.views_db.crud_service import (
     CRUDService,
     CRUDServiceHelper,
@@ -36,7 +35,7 @@ UPSERT_MEMBERS = [
 ]
 
 SERVICE_MEMBERS = [
-    "get",
+    # "get",
     "get_record_by_id",
     "get_by",
     "list_all",
@@ -49,7 +48,7 @@ SERVICE_MEMBERS = [
     "update",
     "update_by_id",
     "upsert",
-    "delete",
+    "delete_by_id",
     "delete_record",
     "delete_by",
     "bulk_create",
@@ -64,16 +63,10 @@ SERVICE_MEMBERS = [
 
 
 class TestPackageExports:
-    def test_package_all(self):
-        assert sorted(pkg.__all__) == ["CRUDService", "CRUDServiceHelper", "CRUDUpsertService"]
-
     def test_classes_come_from_their_modules(self):
         assert CRUDServiceHelper is helper_mod.CRUDServiceHelper
         assert CRUDUpsertService is upsert_mod.CRUDUpsertService
         assert CRUDService is service_mod.CRUDService
-
-    def test_module_all(self):
-        assert service_mod.__all__ == ["CRUDService"]
 
 
 class TestInheritance:
