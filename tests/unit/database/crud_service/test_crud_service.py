@@ -17,7 +17,7 @@ import logging
 from unittest.mock import patch
 
 import pytest
-from sqlalchemy import Select, select, text
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError, InvalidRequestError, OperationalError
 
 from src.app.database.views_db.services.crud_service import CRUDService
@@ -136,17 +136,17 @@ class TestGet:
 
 
 # ---------------------------------------------------------------------------
-# Read: list_all / list / list_by_statement
+# Read: list_items / list / list_by_statement
 # ---------------------------------------------------------------------------
 
 
 class TestListAll:
     def test_empty(self, widget_service):
-        assert widget_service.list_all() == []
+        assert widget_service.list_items() == []
 
     def test_returns_every_row(self, widget_service):
         _seed(widget_service, "a", "b", "c")
-        result = widget_service.list_all()
+        result = widget_service.list_items()
 
         assert isinstance(result, list)
         assert {w.sku for w in result} == {"a", "b", "c"}
@@ -155,30 +155,30 @@ class TestListAll:
         _seed(widget_service, "b", "c", "a")
         widget = widget_service.model
 
-        assert [w.sku for w in widget_service.list_all(order_by=[widget.sku])] == ["a", "b", "c"]
-        assert [w.sku for w in widget_service.list_all(order_by=[widget.sku.desc()])] == ["c", "b", "a"]
+        assert [w.sku for w in widget_service.list_items(order_by=[widget.sku])] == ["a", "b", "c"]
+        assert [w.sku for w in widget_service.list_items(order_by=[widget.sku.desc()])] == ["c", "b", "a"]
 
     def test_empty_order_by_is_ignored(self, widget_service):
         _seed(widget_service, "a")
-        assert len(widget_service.list_all(order_by=[])) == 1
+        assert len(widget_service.list_items(order_by=[])) == 1
 
     def test_current_errors_are_swallowed_and_logged(self, crud_models, make_mock_session, caplog):
         session = make_mock_session()
         session.execute.side_effect = RuntimeError("db down")
 
         with caplog.at_level(logging.ERROR):
-            assert crud_models.WidgetService(session).list_all() == []
+            assert crud_models.WidgetService(session).list_items() == []
 
         assert "Error listing Widget records: db down" in caplog.text
 
 
 class TestList:
     def test_empty(self, widget_service):
-        assert widget_service.list_all() == []
+        assert widget_service.list_items() == []
 
     def test_no_arguments_returns_everything(self, widget_service):
         _seed(widget_service, "a", "b")
-        result = widget_service.list_all()
+        result = widget_service.list_items()
 
         assert isinstance(result, list)
         assert len(result) == 2
@@ -188,48 +188,48 @@ class TestList:
         widget_service.create(sku="b", qty=1)
         widget_service.create(sku="c", qty=2)
 
-        assert len(widget_service.list_all(filters={"qty": 1})) == 2
-        assert [w.sku for w in widget_service.list_all(filters={"qty": 2})] == ["c"]
-        assert widget_service.list_all(filters={"qty": 3}) == []
+        assert len(widget_service.list_items(filters={"qty": 1})) == 2
+        assert [w.sku for w in widget_service.list_items(filters={"qty": 2})] == ["c"]
+        assert widget_service.list_items(filters={"qty": 3}) == []
 
     def test_empty_filters_dict_means_no_filter(self, widget_service):
         _seed(widget_service, "a", "b")
-        assert len(widget_service.list_all(filters={})) == 2
+        assert len(widget_service.list_items(filters={})) == 2
 
     def test_order_by(self, widget_service):
         _seed(widget_service, "b", "c", "a")
         widget = widget_service.model
 
-        assert [w.sku for w in widget_service.list_all(order_by=[widget.sku])] == ["a", "b", "c"]
-        assert [w.sku for w in widget_service.list_all(order_by=[widget.sku.desc()])] == ["c", "b", "a"]
+        assert [w.sku for w in widget_service.list_items(order_by=[widget.sku])] == ["a", "b", "c"]
+        assert [w.sku for w in widget_service.list_items(order_by=[widget.sku.desc()])] == ["c", "b", "a"]
 
     def test_limit(self, widget_service):
         _seed(widget_service, "a", "b", "c")
-        assert len(widget_service.list_all(limit=2)) == 2
+        assert len(widget_service.list_items(limit=2)) == 2
 
     def test_limit_zero_returns_nothing(self, widget_service):
         _seed(widget_service, "a")
-        assert widget_service.list_all(limit=0) == []
+        assert widget_service.list_items(limit=0) == []
 
     def test_offset(self, widget_service):
         _seed(widget_service, "a", "b", "c")
         widget = widget_service.model
 
-        result = widget_service.list_all(order_by=[widget.sku], limit=10, offset=1)
+        result = widget_service.list_items(order_by=[widget.sku], limit=10, offset=1)
         assert [w.sku for w in result] == ["b", "c"]
 
     def test_offset_zero_is_applied_harmlessly(self, widget_service):
         _seed(widget_service, "a", "b")
         widget = widget_service.model
 
-        assert [w.sku for w in widget_service.list_all(order_by=[widget.sku], limit=10, offset=0)] == ["a", "b"]
+        assert [w.sku for w in widget_service.list_items(order_by=[widget.sku], limit=10, offset=0)] == ["a", "b"]
 
     def test_everything_combined(self, widget_service):
         for index, sku in enumerate(["a", "b", "c", "d", "e"]):
             widget_service.create(sku=sku, qty=1 if index < 4 else 2)
         widget = widget_service.model
 
-        result = widget_service.list_all(
+        result = widget_service.list_items(
             filters={"qty": 1},
             order_by=[widget.sku],
             limit=2,
@@ -242,13 +242,13 @@ class TestList:
         session.execute.side_effect = RuntimeError("db down")
 
         with caplog.at_level(logging.ERROR):
-            assert crud_models.WidgetService(session).list_all() == []
+            assert crud_models.WidgetService(session).list_items() == []
 
         assert "Error listing Widget records: db down" in caplog.text
 
     def test_current_unknown_filter_column_is_swallowed(self, widget_service, caplog):
         with caplog.at_level(logging.ERROR):
-            assert widget_service.list_all(filters={"nope": 1}) == []
+            assert widget_service.list_items(filters={"nope": 1}) == []
 
         assert "Error listing Widget records" in caplog.text
 
@@ -936,17 +936,6 @@ class TestCommitOrRollback:
         assert widget_service.count() == 1
 
 
-class TestBaseSelect:
-    def test_returns_select_for_the_model(self, widget_service):
-        stmt = widget_service._base_select()
-
-        assert isinstance(stmt, Select)
-        assert "crud_test_widget" in str(stmt)
-
-    def test_returns_a_fresh_statement_each_time(self, widget_service):
-        assert widget_service._base_select() is not widget_service._base_select()
-
-
 class TestExpireAll:
     def test_delegates_to_session(self, crud_models, make_mock_session):
         session = make_mock_session()
@@ -971,7 +960,7 @@ class TestReleaseDbConnection:
         widget_service.count()
         assert crud_session.in_transaction()
 
-        assert widget_service._release_db_connection() is None
+        assert widget_service.release_db_connection() is None
 
         assert not crud_session.in_transaction()
 
@@ -981,6 +970,6 @@ class TestReleaseDbConnection:
         service = crud_models.WidgetService(session)
 
         with caplog.at_level(logging.WARNING):
-            assert service._release_db_connection() is None
+            assert service.release_db_connection() is None
 
         assert "Failed to release DB connection: connection lost" in caplog.text

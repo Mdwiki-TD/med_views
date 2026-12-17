@@ -10,7 +10,7 @@ from typing import Any, TypeVar
 
 from flask_sqlalchemy import session
 from sqlalchemy import Select, delete, func, inspect, select, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session, scoped_session
 
 from ....exceptions import RecordNotFoundError
@@ -57,7 +57,14 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService[ModelT]):
         Raises database connection errors to the caller; only returns None
         when the row genuinely does not exist.
         """
-        return self.session.get(self.model, pk)
+        try:
+            return self.session.get(self.model, pk)
+        except Exception as exc:
+            # Roll back so a failed read (e.g. "MySQL server has gone away") does not
+            # leave the session in a PendingRollbackError state for the next call.
+            self._rollback_quietly()
+            logger.error("Error getting %s id=%s: %s", self.model_name, pk, exc)
+            raise
 
     def get_by(self, **filters: Any) -> ModelT | None:
         """Fetch a single row matching the given column=value filters.
@@ -65,10 +72,15 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService[ModelT]):
         Raises database connection errors to the caller; only returns None
         when no matching row is found.
         """
-        stmt = select(self.model).filter_by(**filters)
-        return self.session.execute(stmt).scalars().first()  # pyright: ignore[reportReturnType]
+        try:
+            stmt = select(self.model).filter_by(**filters)
+            return self.session.execute(stmt).scalars().first()  # pyright: ignore[reportReturnType]
+        except Exception as exc:
+            self._rollback_quietly()
+            logger.error("Error getting %s by filters: %s", self.model_name, exc)
+            raise
 
-    def list_all(
+    def list_items(
         self,
         *,
         filters: dict[str, Any] | None = None,
@@ -83,24 +95,25 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService[ModelT]):
         more complex (OR, LIKE, joins, etc.), build your own `Select` and
         pass it to `list_by_statement` instead.
         """
-        try:
-            # Build a SQLAlchemy 2.0 select statement with optional filters, ordering, and pagination
-            stmt = select(self.model)
-            if filters:
-                stmt = stmt.filter_by(**filters)
-            if order_by:
-                stmt = stmt.order_by(*order_by)
-            if limit is not None:
-                stmt = stmt.limit(limit)
-            if offset is not None:
-                stmt = stmt.offset(offset)
-            result = self.session.execute(stmt).scalars().all()
-            return list(result)  # pyright: ignore[reportReturnType]
-        except Exception as exc:
-            logger.error("Error listing %s records: %s", self.model_name, exc)
-            return []
+        # Build a SQLAlchemy 2.0 select statement with optional filters, ordering, and pagination
+        stmt = select(self.model)
 
-    def list_by_statement(self, stmt: Select[tuple[ModelT]]) -> Sequence[ModelT]:
+        if filters:
+            stmt = stmt.filter_by(**filters)
+
+        if order_by:
+            stmt = stmt.order_by(*order_by)
+
+        if limit is not None:
+            stmt = stmt.limit(limit)
+
+        if offset is not None:
+            stmt = stmt.offset(offset)
+
+        result = self.session.execute(stmt).scalars().all()
+        return list(result)  # pyright: ignore[reportReturnType]
+
+    def list_by_statement(self, stmt: Select[tuple[ModelT]] | Select[ModelT]) -> Sequence[ModelT]:
         """Escape hatch: run a caller-built Select and return scalar results."""
         return self.session.execute(stmt).scalars().all()  # pyright: ignore[reportReturnType]
 
@@ -111,7 +124,7 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService[ModelT]):
         return self.session.execute(stmt).scalar_one()
 
     def exists(self, **filters: Any) -> bool:
-        stmt = select(self._base_select().filter_by(**filters).exists())
+        stmt = select(select(self.model).filter_by(**filters).exists())
         return bool(self.session.execute(stmt).scalar())
 
     # ------------------------------------------------------------------ #
@@ -120,9 +133,6 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService[ModelT]):
 
     def add_record(self, instance: ModelT) -> ModelT:
         """Instantiate the model with `fields` and persist it."""
-        # NOTE: The docstring is copy-pasted from create(); this method persists an
-        #       already-built instance. Also the two try/except blocks only log and re-raise,
-        #       so they can be merged into one.
         try:
             self.session.add(instance)
         except Exception:
@@ -197,6 +207,7 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService[ModelT]):
             self.update(record, **data)
             return record
         except Exception as exc:
+            self.session.rollback()
             logger.error("Error updating %s id=%s: %s", self.model_name, pk, exc)
             raise
 
@@ -239,6 +250,7 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService[ModelT]):
             self.commit_or_rollback()
             return True
         except Exception as e:
+            self._rollback_quietly()
             logger.error("Error deleting %s %s", self.model_name, e)
             return False
 
@@ -362,31 +374,40 @@ class CRUDService[ModelT: BaseModel](CRUDUpsertService[ModelT]):
             self.session.rollback()
             raise
 
-    def _base_select(self) -> Select[tuple[ModelT]]:
-        return select(self.model)  # pyright: ignore[reportReturnType]
-
     def expire_all(self) -> None:
         self.session.expire_all()
 
-    def _release_db_connection(self) -> None:
-        """End the read transaction left open by the initial loads.
+    # ------------------------------------------------------------------
+    # Internal helpers
+    # ------------------------------------------------------------------
 
-        The loads above leave the session in a transaction that keeps its connection
-        checked out. Fetching the first changed title can take minutes, during which
-        that connection sits idle and the server drops it ("MySQL server has gone away").
-        ``pool_pre_ping`` / ``pool_recycle`` only apply when a connection is taken from the
-        pool, so they cannot help a connection that never went back. Committing returns it,
-        and the next ``persist`` checks out a fresh, validated one.
-        """
-        # NOTE: This docstring describes a specific workflow ("first changed title", "persist"),
-        #       not generic CRUD. It likely belongs to the service that needs it. If several
-        #       services use it, keep it here but rewrite the docstring generically.
+    def release_db_connection(self) -> None:
+        """End the read transaction left open by the initial loads."""
         try:
             self.commit_or_rollback()
         except Exception as e:
             logger.warning("Failed to release DB connection: %s", e)
 
+    def _rollback_quietly(self) -> None:
+        """Roll back the session, swallowing errors so the original exception is not masked."""
+        try:
+            self.session.rollback()
+        except Exception as exc:
+            logger.warning("Rollback failed for %s: %s", self.model_name, exc)
+
+    def _run_read(self, fn):
+        """Run a read; on a dropped connection, roll back and retry once."""
+        try:
+            return fn()
+        except DBAPIError as exc:
+            self._rollback_quietly()
+            if not exc.connection_invalidated:
+                raise
+            logger.warning("Connection dropped for %s, retrying once: %s", self.model_name, exc)
+            return fn()
+
 
 __all__ = [
     "CRUDService",
+    "SESSION_VAR",
 ]

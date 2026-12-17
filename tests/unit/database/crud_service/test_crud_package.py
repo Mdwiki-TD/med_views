@@ -37,7 +37,7 @@ UPSERT_MEMBERS = [
 SERVICE_MEMBERS = [
     "get_record_by_id",
     "get_by",
-    "list_all",
+    "list_items",
     "list_by_statement",
     "count",
     "exists",
@@ -54,9 +54,8 @@ SERVICE_MEMBERS = [
     "get_or_404",
     "update_or_404",
     "commit_or_rollback",
-    "_base_select",
     "expire_all",
-    "_release_db_connection",
+    "release_db_connection",
 ]
 
 
