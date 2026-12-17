@@ -162,14 +162,12 @@ class TestListAll:
         _seed(widget_service, "a")
         assert len(widget_service.list_items(order_by=[])) == 1
 
-    def test_current_errors_are_swallowed_and_logged(self, crud_models, make_mock_session, caplog):
+    def test_errors_propagate_to_caller(self, crud_models, make_mock_session):
         session = make_mock_session()
         session.execute.side_effect = RuntimeError("db down")
 
-        with caplog.at_level(logging.ERROR):
-            assert crud_models.WidgetService(session).list_items() == []
-
-        assert "Error listing Widget records: db down" in caplog.text
+        with pytest.raises(RuntimeError, match="db down"):
+            crud_models.WidgetService(session).list_items()
 
 
 class TestList:
@@ -237,20 +235,16 @@ class TestList:
         )
         assert [w.sku for w in result] == ["b", "c"]
 
-    def test_current_errors_are_swallowed_and_logged(self, crud_models, make_mock_session, caplog):
+    def test_errors_propagate_to_caller(self, crud_models, make_mock_session):
         session = make_mock_session()
         session.execute.side_effect = RuntimeError("db down")
 
-        with caplog.at_level(logging.ERROR):
-            assert crud_models.WidgetService(session).list_items() == []
+        with pytest.raises(RuntimeError, match="db down"):
+            crud_models.WidgetService(session).list_items()
 
-        assert "Error listing Widget records: db down" in caplog.text
-
-    def test_current_unknown_filter_column_is_swallowed(self, widget_service, caplog):
-        with caplog.at_level(logging.ERROR):
-            assert widget_service.list_items(filters={"nope": 1}) == []
-
-        assert "Error listing Widget records" in caplog.text
+    def test_unknown_filter_column_raises(self, widget_service):
+        with pytest.raises(InvalidRequestError):
+            widget_service.list_items(filters={"nope": 1})
 
 
 class TestListByStatement:
@@ -618,7 +612,9 @@ class TestDeleteRecord:
         with caplog.at_level(logging.ERROR):
             assert service.delete_record(crud_models.Widget(sku="a")) is False
 
-        session.rollback.assert_called_once()
+        # rollback is called twice: once inside commit_or_rollback() and once
+        # inside _rollback_quietly() in the except block of delete_record()
+        assert session.rollback.call_count == 2
         assert "Error deleting Widget commit failed" in caplog.text
 
     def test_delete_failure_returns_false(self, crud_models, make_mock_session):
